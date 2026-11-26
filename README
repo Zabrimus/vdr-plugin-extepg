@@ -23,7 +23,7 @@ Requirements:
 - VDR with plugin support
 - C++23 compiler (the code uses std::format, std::chrono::current_zone and std::erase_if)
 - The external extepg server, reachable over HTTP
-- The bundled libraries in thirdparty/ (glaze 7.9.1 for JSON and HTTP)
+- The bundled libraries in thirdparty/ (glaze 9.1.0 for JSON and HTTP)
 
 Build and installation:
 
