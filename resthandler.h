@@ -1,0 +1,151 @@
+#pragma once
+
+#include <string>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
+#include <atomic>
+#include <map>
+#include <vector>
+#include <unordered_map>
+#include <functional>
+#include "glaze/net/http_client.hpp"
+#include "glaze/net/http_server.hpp"
+#include "vdr/tools.h"
+#include "vdr/epg.h"
+
+typedef struct TimerUpdateData {
+    std::string f1;
+    std::string f2;
+    int f3;
+} TimerUpdateData;
+
+struct ShortEpgData {
+    std::string title;
+    std::string short_text;
+    std::string description;
+};
+
+struct EpgData {
+    std::string title;
+    std::string short_text;
+    std::string description;
+
+    u_int32_t event_id = 0;
+    u_int32_t xmltv_event_id = 0;
+    time_t start_time{};
+    int duration{};
+    uchar table_id{};
+    uchar version{};
+    int parental_rating{};
+    time_t vps{};
+    std::string aux;
+};
+
+typedef struct Epg_Data {
+    std::string title;
+    std::string short_text;
+    std::string description;
+    unsigned int start_time;
+    int duration;
+    std::string aux;
+    int parental_rating;
+
+    unsigned int event_id;
+    unsigned int xmltv_event_id;
+} Epg_Data;
+
+typedef struct Epg_Both {
+    unsigned int vdr_event_id;
+    unsigned int xmltv_event_id;
+} Epg_Both;
+
+typedef struct EpgUpdateLists {
+    std::map<std::string, std::vector<Epg_Data>> epg_new_xmltv; // Liste 1
+    std::map<std::string, std::vector<unsigned int>> epg_unknown_xmltv; // Liste 2
+    std::map<std::string, std::vector<Epg_Both>> epg_xmltv_vdr; // Liste 3
+} EpgUpdateLists;
+
+// all database epg data (Key: channelId + '.' + eventId, Value: EpgData)
+extern std::shared_mutex allEpgDataMutex;
+extern std::map<std::string, ShortEpgData> allEpgData;
+
+class RestHandler {
+private:
+    RestHandler() = default;
+
+public:
+    RestHandler(const RestHandler&) = delete;
+    RestHandler& operator=(const RestHandler&) = delete;
+
+    static RestHandler& getInstance() {
+        static RestHandler instance;
+        return instance;
+    }
+
+private:
+    asio::io_context io_ctx = asio::io_context();
+    glz::http_client client{io_ctx.get_executor()};
+    glz::http_server<false> server;
+    glz::opts options{.skip_null_members = true};
+
+    std::string url;
+    std::string host;
+    std::string port;
+
+public:
+    void Init(const std::string& url, const std::string& host, const std::string& port);
+    void Stop();
+
+    // client
+    bool AddEpgData(const char* channelId, const std::string& data);
+    bool AddVdrChannel(const std::string& string);
+
+    std::map<std::string, ShortEpgData> GetEpgCache();
+    void SendCollectedEpg(const std::map<std::string, std::vector<unsigned int>>& events);
+
+    void DropOutdated(const char* ChannelId, time_t SegmentStart, time_t SegmentEnd, uchar TableId, uchar Version);
+    void HandleEvent(const cEvent* event);
+
+    bool TimerUpdate(const std::string& timerUpdate);
+    std::vector<TimerUpdateData> ReadTimerUpdates(char* str, char type);
+    void FinishTimerUpdates(const std::string& vdr, const std::string& timerUpdate, const std::string& mod);
+    void UpdateMargins(char* vdr, int margin_start, int margin_stop);
+
+    void SendHello();
+
+private:
+    static EpgData createEpgData(const cEvent* event);
+    std::string serializeEpgData(const EpgData& data);
+    std::string serializeEpgData(const std::vector<EpgData>& data);
+
+    void StartEpgWorker();
+    void StopEpgWorker();
+    void EpgWorkerLoop();
+
+    static constexpr std::size_t MaxEpgQueueSize = 2000;
+    static constexpr std::size_t EpgBatchSize = 500;
+
+    struct PendingEpg {
+        std::string key;
+        std::string channelId;
+        std::string json;
+        std::size_t hash{0};
+        time_t endTime{0};
+    };
+
+    struct SentEpg {
+        std::size_t hash{0};
+        time_t endTime{0};
+    };
+
+    std::deque<std::string> epgQueue; // keys (channelId.eventId) in insertion order
+    std::unordered_map<std::string, PendingEpg> epgPending; // key -> pending event
+    std::unordered_map<std::string, SentEpg> epgSent; // key -> hash and end time of last successfully sent JSON
+    std::mutex epgQueueMutex;
+    std::condition_variable epgQueueCv;
+    std::thread epgWorker;
+    std::atomic<bool> epgWorkerRunning{false};
+    std::size_t droppedEpgEvents{0};
+};

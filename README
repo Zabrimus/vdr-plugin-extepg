@@ -1,0 +1,102 @@
+This is a "plugin" for the Video Disk Recorder (VDR).
+
+Written by:                  extepg@hannebauer.org
+
+Project's homepage:          https://github.com/Zabrimus/vdr-plugin-extepg
+
+Latest version available at: https://github.com/Zabrimus/vdr-plugin-extepg
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+See the file COPYING for more information.
+
+Description:
+
+extepg is a VDR plugin that connects VDR to an external EPG server over HTTP.
+The plugin sends VDR's channels, EPG events and timers to the server and
+receives enriched EPG data, timer updates and margin settings back.
+
+Requirements:
+
+- VDR with plugin support
+- C++20 compiler (the code uses std::format, std::chrono::current_zone and std::erase_if)
+- The external extepg server, reachable over HTTP
+- The bundled libraries in thirdparty/ (glaze 7.9.1 for JSON and HTTP)
+
+Build and installation:
+
+    make
+    make install
+
+The resulting library is libvdr-extepg.so. It is loaded by VDR like any other plugin.
+
+Startup and options:
+
+The plugin accepts the following command line options when it is loaded:
+
+- `-u, --serverUrl <url>`: base URL of the extepg server, for example `http://192.168.1.10:8080`
+- `-h, --localServerHost <host>`: host name or IP that the server uses to reach the plugin
+- `-p, --localServerPort <port>`: port of the plugin's local HTTP server
+
+Example VDR call:
+
+    vdr -P "extepg --serverUrl=http://192.168.1.10:8080 --localServerHost=vdr.local --localServerPort=8090"
+
+The local HTTP server is started in `RestHandler::Init`. The VDR hostname is taken from `Setup.SVDRPHostName` and must be configured, otherwise the plugin logs an error and skips the hello call.
+
+Architecture:
+
+The plugin runs several threads:
+
+- ChannelWriterThread: sends the channel list to the server (`/extepg/insertvdrchannel`) and repeats it periodically.
+- EpgReaderThread: collects the currently running and upcoming event IDs per channel and sends them to the server (`/extepg/collectedepg`). It also applies XMLTV updates received from the server to VDR's schedules.
+- TimerWriterThread: sends the timer list to the server and reads timer updates from it.
+- EPG worker (inside RestHandler): takes EPG events from VDR's event callback, deduplicates them and sends them in batches to `/extepg/insertvdrepg`.
+
+EPG event handling:
+
+- `ExtEpgHandler::HandleEvent` passes every VDR event to `RestHandler::HandleEvent`. This only serializes the event and places it into a queue, so the VDR callback does not wait for the network.
+- The queue holds at most 2000 pending events (`MaxEpgQueueSize`). When it is full, the oldest pending event is dropped and a message is logged every 1000 drops.
+- Events that are already pending are updated in place. Events that were sent successfully and have not changed are skipped, using a hash of the JSON and the end time.
+- The worker sends up to 100 events per cycle (`EpgBatchSize`), grouped by channel into one request per channel.
+- After a failed send, the events are queued again and the worker waits with exponential backoff from 1 s up to 60 s.
+- Entries of already finished events are removed from the sent list.
+- Network errors are logged at most once every 5 minutes per endpoint, with a count of suppressed messages.
+- The worker logs queue size, number of sent events and send times every 1000 events.
+
+Local HTTP endpoints of the plugin:
+
+- `GET /trigger?name=epgcache`: reloads the EPG cache from the server (`/extepg/getepgcache`) and replaces the in-memory copy used for EPG overrides.
+- `POST /triggerpost?name=epgupdate`: accepts an XMLTV update as JSON (`Epg_Data` lists) and applies it to VDR's schedules. Invalid JSON gets HTTP 400, unknown names get HTTP 404.
+
+Endpoints used on the server:
+
+- `POST /extepg/insertvdrchannel`: channel list (text body)
+- `POST /extepg/insertvdrepg`: EPG events of one channel (JSON array, header `X-ChannelId`)
+- `GET /extepg/getepgcache`: EPG cache as JSON map
+- `POST /extepg/collectedepg?vdr=<host>`: event IDs per channel (JSON)
+- `GET /extepg/dropoutdated?channelid=&segmentstart=&segmentend=&tableid=&version=`: removes outdated segments
+- `POST /extepg/timerupdate`, `GET /extepg/gettimerupdates?vdr=&type=`, `POST /extepg/marktimerupdate` (headers `X-VDR`, `X-MOD`): timer synchronization
+- `GET /extepg/updatemargins?machineName=&marginStart=&marginEnd=`: recording margins
+- `GET /extepg/hello?machineName=&host=&port=&tz=`: registration at start-up
+
+Logging:
+
+The plugin logs with VDR's `esyslog` and `dsyslog`. Lines starting with `[extepg]` come from the plugin. Relevant messages:
+
+- `Network error: <endpoint>`: the server could not be reached (throttled)
+- `Server Error: <code>: <endpoint>`: the server answered with HTTP status 400 or higher
+- `EPG queue full, dropped N events so far`: the EPG worker cannot keep up with incoming events
+- `EPG worker: queue size ..., sent ..., last send ..., avg send ...`: throughput statistics
+
+Limitations:
+
+- No request timeouts are set on the HTTP client. A hanging request can delay shutdown.
+- The pending queue is kept in memory only. Events that are not yet sent are lost on restart.
+- The change detection uses a hash of the serialized JSON. A hash collision would cause an event to be skipped.
+
+License:
+
+See the file COPYING.
