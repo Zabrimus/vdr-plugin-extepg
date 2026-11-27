@@ -65,9 +65,11 @@ void ChannelWriterThread::Action() {
     int iterations = intervalMs / 50;
 
     while (Running()) {
-        RestHandler::getInstance().SendHello();
-
-        SendChannels();
+        // register always at first this VDR
+        if (RestHandler::getInstance().SendHello()) {
+            // only send everything else if hello was successful
+            SendChannels();
+        }
 
         // wait for the next timer loop
         int counter = 0;

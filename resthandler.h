@@ -113,7 +113,7 @@ public:
     void FinishTimerUpdates(const std::string& vdr, const std::string& timerUpdate, const std::string& mod);
     void UpdateMargins(char* vdr, int margin_start, int margin_stop);
 
-    void SendHello();
+    bool SendHello();
 
 private:
     static EpgData createEpgData(const cEvent* event);

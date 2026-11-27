@@ -330,14 +330,14 @@ void RestHandler::UpdateMargins(char* vdr, int margin_start, int margin_stop) {
     savedStop = margin_stop;
 }
 
-void RestHandler::SendHello() {
+bool RestHandler::SendHello() {
     const glz::http_headers headers = {
         {"Content-Type", "text/plain"},
     };
 
     if (strlen(Setup.SVDRPHostName) == 0) {
         esyslog("[extepg] SVDRPHostName is not configured. Not all functionality of extepg is available");
-        return;
+        return false;
     }
 
     // get local timezone
@@ -350,12 +350,15 @@ void RestHandler::SendHello() {
 
     if (!response) {
         LogNetworkError("/extepg/hello");
-        return;
+        return false;
     }
 
     if (response->status_code >= 400) {
         esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/hello");
+        return false;
     }
+
+    return true;
 }
 
 EpgData RestHandler::createEpgData(const cEvent* event) {

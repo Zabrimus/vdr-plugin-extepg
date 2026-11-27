@@ -161,12 +161,16 @@ void TimerWriterThread::Action() {
     int iterations = intervalMs / 50;
 
     while (Running()) {
-        updateMargins();
-        updateDeletedTimers();
-        updateChangedTimers();
-        updateAddedTimers();
+        // register always at first this VDR
+        if (RestHandler::getInstance().SendHello()) {
+            // only send everything else if hello was successful
+            updateMargins();
+            updateDeletedTimers();
+            updateChangedTimers();
+            updateAddedTimers();
 
-        SendTimer();
+            SendTimer();
+        }
 
         // wait for the next timer loop
         int counter = 0;
