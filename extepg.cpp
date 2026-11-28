@@ -41,10 +41,13 @@ bool cPluginExtEpg::ProcessArgs(int argc, char* argv[]) {
         {"serverUrl", required_argument, nullptr, 'u'},
         {"localServerHost", required_argument, nullptr, 'h'},
         {"localServerPort", required_argument, nullptr, 'p'},
+        {"channel", no_argument, nullptr, 'c'},
+        {"epg", no_argument, nullptr, 'e'},
+        {"timer", no_argument, nullptr, 't'},
         {nullptr, no_argument, nullptr, 0}
     };
 
-    while ((c = getopt_long(argc, argv, "u:h:p:", l, &i)) != -1) {
+    while ((c = getopt_long(argc, argv, "u:h:p:cet", l, &i)) != -1) {
         switch (c) {
         case 'u':
             serverUrl = optarg;
@@ -54,6 +57,15 @@ bool cPluginExtEpg::ProcessArgs(int argc, char* argv[]) {
             break;
         case 'p':
             port = optarg;
+            break;
+        case 'c':
+            sendChannels = true;
+            break;
+        case 'e':
+            sendEpg = true;
+            break;
+        case 't':
+            sendTimer = true;
             break;
         default:
             return false;
@@ -70,7 +82,7 @@ bool cPluginExtEpg::Initialize() {
 
 bool cPluginExtEpg::Start() {
     // Start any background activities the plugin shall perform.
-    RestHandler::getInstance().Init(serverUrl, host, port);
+    RestHandler::getInstance().Init(serverUrl, host, port, sendEpg);
 
     // fill at first the cache
     {
@@ -84,20 +96,37 @@ bool cPluginExtEpg::Start() {
 
     }
 
-    new ExtEpgHandler();
+    new ExtEpgHandler(sendEpg);
 
-    ChannelWriterThread::getInstance().Start();
-    EpgReaderThread::getInstance().Start();
-    TimerWriterThread::getInstance().Start();
+    if (sendChannels) {
+        ChannelWriterThread::getInstance().Start();
+    }
+
+    if (sendEpg) {
+        EpgReaderThread::getInstance().Start();
+    }
+
+    if (sendTimer) {
+        TimerWriterThread::getInstance().Start();
+    }
 
     return true;
 }
 
 void cPluginExtEpg::Stop() {
     // Stop any background activities the plugin is performing.
-    ChannelWriterThread::getInstance().Stop();
-    EpgReaderThread::getInstance().Stop();
-    TimerWriterThread::getInstance().Stop();
+    if (sendChannels) {
+        ChannelWriterThread::getInstance().Stop();
+    }
+
+    if (sendEpg) {
+        EpgReaderThread::getInstance().Stop();
+    }
+
+    if (sendTimer) {
+        TimerWriterThread::getInstance().Stop();
+    }
+
     RestHandler::getInstance().Stop();
 }
 

@@ -39,10 +39,13 @@ The plugin accepts the following command line options when it is loaded:
 - `-u, --serverUrl <url>`: base URL of the extepg server, for example `http://192.168.1.10:8080`
 - `-h, --localServerHost <host>`: host name or IP that the server uses to reach the plugin
 - `-p, --localServerPort <port>`: port of the plugin's local HTTP server
+- `-c, --channel`: send the channel list to the server; without this option the channel list is not sent and its thread is not started
+- `-e, --epg`: send the VDR EPG to the server; without this option the VDR EPG is not sent and its threads are not started
+- `-t, --timer`: send the timers of this VDR to the server; without this option the timers are not sent and the timer thread is not started
 
 Example VDR call:
 
-    vdr -P "extepg --serverUrl=http://192.168.1.10:8080 --localServerHost=vdr.local --localServerPort=8090"
+    vdr -P "extepg --serverUrl=http://192.168.1.10:8080 --localServerHost=vdr.local --localServerPort=8090 --channel --epg --timer"
 
 The local HTTP server is started in `RestHandler::Init`. The VDR hostname is taken from `Setup.SVDRPHostName` and must be configured, otherwise the plugin logs an error and skips the hello call.
 

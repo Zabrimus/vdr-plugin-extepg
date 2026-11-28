@@ -2,14 +2,16 @@
 #include "resthandler.h"
 
 
-ExtEpgHandler::ExtEpgHandler() {
+ExtEpgHandler::ExtEpgHandler(bool sendEpg) : sendEpg(sendEpg) {
 }
 
 ExtEpgHandler::~ExtEpgHandler() {
 }
 
 bool ExtEpgHandler::HandleEvent(cEvent* Event) {
-    RestHandler::getInstance().HandleEvent(Event);
+    if (sendEpg) {
+        RestHandler::getInstance().HandleEvent(Event);
+    }
 
     std::string key = "";
     key.append(Event->ChannelID().ToString()).append(".").append(std::to_string(Event->EventID()));
@@ -26,7 +28,9 @@ bool ExtEpgHandler::HandleEvent(cEvent* Event) {
 }
 
 bool ExtEpgHandler::DropOutdated(cSchedule* Schedule, time_t SegmentStart, time_t SegmentEnd, uchar TableID, uchar Version) {
-    RestHandler::getInstance().DropOutdated(*Schedule->ChannelID().ToString(), SegmentStart, SegmentEnd, TableID, Version);
+    if (sendEpg) {
+        RestHandler::getInstance().DropOutdated(*Schedule->ChannelID().ToString(), SegmentStart, SegmentEnd, TableID, Version);
+    }
 
     return false;
 }

@@ -17,11 +17,14 @@
 | `-u`, `--serverUrl=<url>` | Basis-URL des Servers, z. B. `http://server:8080` |
 | `-h`, `--localServerHost=<host>` | Host, unter dem VDR für den Server erreichbar ist |
 | `-p`, `--localServerPort=<port>` | Port des lokalen HTTP-Servers des Plugins |
+| `-c`, `--channel` | Sendet die Kanalliste an den Server. Ohne Option wird sie nicht gesendet und der Thread nicht gestartet |
+| `-e`, `--epg` | Sendet das VDR-EPG an den Server. Ohne Option wird es nicht gesendet und die EPG-Threads nicht gestartet |
+| `-t`, `--timer` | Sendet die Timer dieses VDR an den Server. Ohne Option werden sie nicht gesendet und der Timer-Thread nicht gestartet |
 
 Beispiel:
 
 ```
-vdr -P "extepg --serverUrl=http://192.168.1.10:8080 --localServerHost=vdr.local --localServerPort=8090"
+vdr -P "extepg --serverUrl=http://192.168.1.10:8080 --localServerHost=vdr.local --localServerPort=8090 --channel --epg --timer"
 ```
 
 Der Hostname für VDR kommt aus `Setup.SVDRPHostName`. Ist er nicht gesetzt, meldet das Plugin einen Fehler und überspringt den Hello-Aufruf.

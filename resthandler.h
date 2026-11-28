@@ -95,7 +95,7 @@ private:
     std::string port;
 
 public:
-    void Init(const std::string& url, const std::string& host, const std::string& port);
+    void Init(const std::string& url, const std::string& host, const std::string& port, bool sendEpg);
     void Stop();
 
     // client

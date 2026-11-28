@@ -2,8 +2,11 @@
 #include <vdr/epg.h>
 
 class ExtEpgHandler : public cEpgHandler {
+private:
+    bool sendEpg;
+
 public:
-    ExtEpgHandler();
+    explicit ExtEpgHandler(bool sendEpg);
     ~ExtEpgHandler() override;
 
     bool HandleEvent(cEvent* Event) override;

@@ -14,6 +14,9 @@ private:
     std::string serverUrl;
     std::string host;
     std::string port;
+    bool sendChannels = false;
+    bool sendEpg = false;
+    bool sendTimer = false;
 
 public:
     cPluginExtEpg();

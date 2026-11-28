@@ -43,7 +43,7 @@ struct read_opts : glz::opts {
     bool error_on_unknown_keys = false;
 };
 
-void RestHandler::Init(const std::string& url, const std::string& host, const std::string& port) {
+void RestHandler::Init(const std::string& url, const std::string& host, const std::string& port, bool sendEpg) {
     this->url = url;
     this->host = host;
     this->port = port;
@@ -104,7 +104,9 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
     server.bind(atoi(this->port.c_str()));
     server.start();
 
-    StartEpgWorker();
+    if (sendEpg) {
+        StartEpgWorker();
+    }
 }
 
 void RestHandler::Stop() {
