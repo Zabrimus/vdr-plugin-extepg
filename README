@@ -85,6 +85,8 @@ Endpoints used on the server:
 - `GET /extepg/updatemargins?machineName=&marginStart=&marginEnd=`: recording margins
 - `GET /extepg/hello?machineName=&host=&port=&tz=`: registration at start-up
 
+See also additional documentation in directory docs.
+
 Logging:
 
 The plugin logs with VDR's `esyslog` and `dsyslog`. Lines starting with `[extepg]` come from the plugin. Relevant messages:
@@ -93,12 +95,6 @@ The plugin logs with VDR's `esyslog` and `dsyslog`. Lines starting with `[extepg
 - `Server Error: <code>: <endpoint>`: the server answered with HTTP status 400 or higher
 - `EPG queue full, dropped N events so far`: the EPG worker cannot keep up with incoming events
 - `EPG worker: queue size ..., sent ..., last send ..., avg send ...`: throughput statistics
-
-Limitations:
-
-- No request timeouts are set on the HTTP client. A hanging request can delay shutdown.
-- The pending queue is kept in memory only. Events that are not yet sent are lost on restart.
-- The change detection uses a hash of the serialized JSON. A hash collision would cause an event to be skipped.
 
 License:
 

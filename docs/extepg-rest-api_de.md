@@ -1,0 +1,286 @@
+### REST-API des VDR-Plugins `extepg`
+
+Diese Dokumentation beschreibt die HTTP-Schnittstellen in beide Richtungen: Endpunkte, die das Plugin empfängt, und Endpunkte, an die das Plugin sendet. URLs, Methoden, Query-Parameter und Header orientieren sich an `resthandler.cpp`. Feldnamen und Body-Formate in den Beispielen wurden nicht vollständig gegen den Quellcode und die Serverseite geprüft, sie sind als Orientierung gedacht und mit `Offene Punkte` gekennzeichnet.
+
+#### Übersicht
+
+| Richtung | Methode | Pfad | Zweck |
+|---|---|---|---|
+| Eingehend | GET | `/trigger?name=epgcache` | EPG-Cache neu laden |
+| Eingehend | POST | `/triggerpost?name=epgupdate` | XMLTV-Update als JSON anwenden |
+| Ausgehend | GET | `/extepg/hello` | Anmeldung beim Start |
+| Ausgehend | POST | `/extepg/insertvdrchannel` | Kanalliste senden |
+| Ausgehend | POST | `/extepg/insertvdrepg` | EPG-Events eines Kanals senden |
+| Ausgehend | GET | `/extepg/getepgcache` | EPG-Cache abrufen |
+| Ausgehend | POST | `/extepg/collectedepg` | Event-IDs pro Kanal senden |
+| Ausgehend | GET | `/extepg/dropoutdated` | veraltete Segmente entfernen |
+| Ausgehend | POST | `/extepg/timerupdate` | Timer-Änderung senden |
+| Ausgehend | GET | `/extepg/gettimerupdates` | Timer-Änderungen abrufen |
+| Ausgehend | POST | `/extepg/marktimerupdate` | Timer-Änderung als verarbeitet markieren |
+| Ausgehend | GET | `/extepg/updatemargins` | Aufnahmerand abrufen |
+
+Alle ausgehenden Aufrufe verwenden die Basis-URL aus `--serverUrl`. Der lokale Server des Plugins hört auf `--localServerPort`.
+
+#### Eingehende Endpunkte (Plugin empfängt)
+
+##### GET `/trigger`
+
+Lädt den EPG-Cache vom Server neu und ersetzt die lokale Kopie.
+
+Parameter (Query):
+
+- `name` (Pflicht): `epgcache`
+
+Antwort: HTTP 200. Bei Fehlern wird der bisherige Cache beibehalten, die Antwort bleibt jedoch 200.
+
+Beispiel:
+
+```bash
+curl "http://vdr.local:8090/trigger?name=epgcache"
+```
+
+##### POST `/triggerpost`
+
+Nimmt ein XMLTV-Update als JSON entgegen und wendet es auf die VDR-Schedules an.
+
+Parameter (Query):
+
+- `name` (Pflicht): `epgupdate`
+
+Body: JSON-Objekt `EpgUpdateLists` mit drei Listen:
+
+- `epg_new_xmltv`: Map Kanal-ID auf Liste von `Epg_Data`
+- `epg_unknown_xmltv`: Map Kanal-ID auf Liste von Event-IDs (`unsigned int`)
+- `epg_xmltv_vdr`: Map Kanal-ID auf Liste von `Epg_Both`
+
+Struktur von `Epg_Data`:
+
+| Feld | Typ | Bedeutung |
+|---|---|---|
+| `title` | string | Titel |
+| `short_text` | string | Kurztext |
+| `description` | string | Beschreibung |
+| `start_time` | unsigned int | Startzeit (Unix-Zeit) |
+| `duration` | int | Dauer in Sekunden |
+| `aux` | string | Zusatzdaten |
+| `parental_rating` | int | Altersfreigabe |
+| `event_id` | unsigned int | VDR-Event-ID |
+| `xmltv_event_id` | unsigned int | XMLTV-Event-ID |
+
+Struktur von `Epg_Both`:
+
+| Feld | Typ |
+|---|---|
+| `vdr_event_id` | unsigned int |
+| `xmltv_event_id` | unsigned int |
+
+Beispiel-Body:
+
+```json
+{
+  "epg_new_xmltv": {
+    "C-1-1001-1": [
+      {
+        "title": "Tagesschau",
+        "short_text": "Nachrichten",
+        "description": "Die Nachrichten des Tages.",
+        "start_time": 1764061200,
+        "duration": 900,
+        "aux": "",
+        "parental_rating": 0,
+        "event_id": 4711,
+        "xmltv_event_id": 98765
+      }
+    ]
+  },
+  "epg_unknown_xmltv": {
+    "C-1-1001-1": [12345]
+  },
+  "epg_xmltv_vdr": {
+    "C-1-1001-1": [
+      { "vdr_event_id": 4711, "xmltv_event_id": 98765 }
+    ]
+  }
+}
+```
+
+Antworten:
+
+- HTTP 200: Update angenommen
+- HTTP 400 (Body `Invalid JSON`): JSON konnte nicht gelesen werden
+- HTTP 404: unbekannter `name`
+
+Beispiel:
+
+```bash
+curl -X POST "http://vdr.local:8090/triggerpost?name=epgupdate" \
+     -H "Content-Type: application/json" \
+     -d @epgupdate.json
+```
+
+#### Ausgehende Endpunkte (Plugin sendet)
+
+Alle Aufrufe nutzen `Content-Type: text/plain` bzw. JSON im Body, sofern nicht anders angegeben. Bei Netzwerkfehlern wird die Meldung pro Endpunkt höchstens alle 5 Minuten geschrieben. Bei HTTP-Status 400 oder höher meldet das Plugin `Server Error: <code>: <endpoint>`.
+
+##### GET `/extepg/hello`
+
+Meldet den VDR beim Start beim Server an. Wird nur aufgerufen, wenn `Setup.SVDRPHostName` gesetzt ist.
+
+Query: `machineName`, `host`, `port`, `tz`
+
+```bash
+curl "http://server:8080/extepg/hello?machineName=vdr1&host=vdr.local&port=8090&tz=Europe/Berlin"
+```
+
+##### POST `/extepg/insertvdrchannel`
+
+Sendet die Kanalliste als Text. Jede Zeile enthält die Kanalinformationen als JSON-Objekt (Felder `channelId`, `channelNumber`, `channelName`, `vdr`).
+
+Beispiel-Body (Ausschnitt):
+
+```json
+{"channelId":"C-1-1001-1","channelNumber":1,"channelName":"Das Erste","vdr":"vdr.local"}
+```
+
+```bash
+curl -X POST "http://server:8080/extepg/insertvdrchannel" \
+     -H "Content-Type: text/plain" \
+     --data-binary @channels.txt
+```
+
+##### POST `/extepg/insertvdrepg`
+
+Sendet EPG-Events eines Kanals als JSON-Array. Die Kanal-ID steht im Header `X-ChannelId`. Das Plugin bündelt alle Events eines Kanals in einem Request.
+
+Header: `Content-Type: text/plain`, `X-ChannelId: <channelId>`
+
+Beispiel-Body:
+
+```json
+[
+  {
+    "event_id": 4711,
+    "start_time": 1764061200,
+    "duration": 900,
+    "title": "Tagesschau",
+    "short_text": "Nachrichten",
+    "description": "Die Nachrichten des Tages.",
+    "table_id": 78,
+    "version": 3,
+    "parental_rating": 0,
+    "vps": 0,
+    "aux": ""
+  }
+]
+```
+
+```bash
+curl -X POST "http://server:8080/extepg/insertvdrepg" \
+     -H "Content-Type: text/plain" \
+     -H "X-ChannelId: C-1-1001-1" \
+     -d '[{"event_id":4711,"start_time":1764061200,"duration":900,"title":"Tagesschau","short_text":"Nachrichten","description":"Die Nachrichten des Tages.","table_id":78,"version":3,"parental_rating":0,"vps":0,"aux":""}]'
+```
+
+Hinweis: Das Batch-Format (mehrere Events in einem Array) ist im Plugin umgesetzt, aber noch nicht gegen den Server geprüft.
+
+##### GET `/extepg/getepgcache`
+
+Liefert den EPG-Cache als JSON-Map. Schlüssel ist `channelId.eventId`, Wert ist `ShortEpgData`.
+
+Antwort-Beispiel:
+
+```json
+{
+  "C-1-1001-1.4711": {
+    "title": "Tagesschau",
+    "short_text": "Nachrichten",
+    "description": "Die Nachrichten des Tages."
+  }
+}
+```
+
+```bash
+curl "http://server:8080/extepg/getepgcache"
+```
+
+##### POST `/extepg/collectedepg`
+
+Sendet die aktuell laufenden und kommenden Event-IDs pro Kanal.
+
+Query: `vdr=<Setup.SVDRPHostName>`
+
+Body:
+
+```json
+{
+  "C-1-1001-1": [4711, 4712, 4713]
+}
+```
+
+```bash
+curl -X POST "http://server:8080/extepg/collectedepg?vdr=vdr.local" \
+     -H "Content-Type: application/json" \
+     -d '{"C-1-1001-1":[4711,4712,4713]}'
+```
+
+##### GET `/extepg/dropoutdated`
+
+Entfernt veraltete Segmente auf dem Server.
+
+Query: `channelid`, `segmentstart`, `segmentend` (Unix-Zeit), `tableid`, `version`
+
+```bash
+curl "http://server:8080/extepg/dropoutdated?channelid=C-1-1001-1&segmentstart=1764061200&segmentend=1764064800&tableid=78&version=3"
+```
+
+##### POST `/extepg/timerupdate`
+
+Sendet eine Timer-Änderung. Body ist der Timer-Datensatz als Text. Antwort mit Status 400 oder höher gilt als Fehler.
+
+```bash
+curl -X POST "http://server:8080/extepg/timerupdate" \
+     -H "Content-Type: text/plain" \
+     -d "<timer-datensatz>"
+```
+
+##### GET `/extepg/gettimerupdates`
+
+Holt ausstehende Timer-Änderungen für diesen VDR.
+
+Query: `vdr=<Host>`, `type=<Typ>`
+
+Antwort: Zeilen mit drei Feldern (`f1`, `f2`, `f3`), intern als `TimerUpdateData` gelesen (`f1` und `f2` Text, `f3` Ganzzahl).
+
+```bash
+curl "http://server:8080/extepg/gettimerupdates?vdr=vdr.local&type=1"
+```
+
+##### POST `/extepg/marktimerupdate`
+
+Markiert eine Timer-Änderung als verarbeitet.
+
+Header: `X-VDR: <Host>`, `X-MOD: <Modus>`
+
+```bash
+curl -X POST "http://server:8080/extepg/marktimerupdate" \
+     -H "X-VDR: vdr.local" \
+     -H "X-MOD: done" \
+     -H "Content-Type: text/plain" \
+     -d "<timer-datensatz>"
+```
+
+##### GET `/extepg/updatemargins`
+
+Holt die Aufnahmeränder für diesen VDR.
+
+Query: `machineName`, `marginStart`, `marginEnd`
+
+```bash
+curl "http://server:8080/extepg/updatemargins?machineName=vdr1&marginStart=2&marginEnd=10"
+```
+
+#### Fehlerverhalten
+
+- Netzwerkfehler: Eintrag im Log, Aufruf gibt `false` oder einen leeren Wert zurück.
+- HTTP-Status 400 oder höher: Eintrag `Server Error: <code>: <endpoint>`.
+- Der EPG-Worker stellt fehlgeschlagene Events zurück und wiederholt sie mit Backoff von 1 s bis 60 s.

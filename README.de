@@ -1,0 +1,101 @@
+Dies ist ein "Plugin" für den Video Disk Recorder (VDR).
+
+Geschrieben von:             extepg@hannebauer.org
+
+Projekt-Homepage:            https://github.com/Zabrimus/vdr-plugin-extepg
+
+Neueste verfügbare Version:  https://github.com/Zabrimus/vdr-plugin-extepg
+
+Dieses Programm ist freie Software. Sie können es unter den Bedingungen der
+GNU General Public License, wie von der Free Software Foundation veröffentlicht,
+weitergeben und/oder modifizieren, entweder gemäß Version 2 der Lizenz oder
+(nach Ihrer Wahl) jeder neueren Version.
+Weitere Informationen finden Sie in der Datei COPYING.
+
+Beschreibung:
+
+extepg ist ein VDR-Plugin, das VDR über HTTP mit einem externen EPG-Server verbindet.
+Das Plugin sendet die Kanäle, EPG-Events und Timer von VDR an den Server und
+empfängt im Gegenzug angereicherte EPG-Daten, Timer-Updates und Aufnahmeränder.
+
+Voraussetzungen:
+
+- VDR mit Plugin-Unterstützung
+- C++23-Compiler (der Code verwendet std::format, std::chrono::current_zone und std::erase_if)
+- Der externe extepg-Server, über HTTP erreichbar
+- Die mitgelieferten Bibliotheken in thirdparty/ (glaze 9.1.0 für JSON und HTTP)
+
+Bauen und Installation:
+
+    make
+    make install
+
+Die erzeugte Bibliothek heißt libvdr-extepg.so. Sie wird von VDR wie jedes andere Plugin geladen.
+
+Start und Optionen:
+
+Das Plugin akzeptiert beim Laden folgende Kommandozeilenoptionen:
+
+- `-u, --serverUrl <url>`: Basis-URL des extepg-Servers, zum Beispiel `http://192.168.1.10:8080`
+- `-h, --localServerHost <host>`: Host-Name oder IP, unter der der Server das Plugin erreicht
+- `-p, --localServerPort <port>`: Port des lokalen HTTP-Servers des Plugins
+- `-c, --channel`: sendet die Kanalliste an den Server; ohne diese Option wird die Kanalliste nicht gesendet und ihr Thread nicht gestartet
+- `-e, --epg`: sendet das VDR-EPG an den Server; ohne diese Option wird das EPG nicht gesendet und die EPG-Threads werden nicht gestartet
+- `-t, --timer`: sendet die Timer dieses VDR an den Server; ohne diese Option werden die Timer nicht gesendet und der Timer-Thread nicht gestartet
+
+Beispielaufruf von VDR:
+
+    vdr -P "extepg --serverUrl=http://192.168.1.10:8080 --localServerHost=vdr.local --localServerPort=8090 --channel --epg --timer"
+
+Der lokale HTTP-Server wird in `RestHandler::Init` gestartet. Der VDR-Hostname wird aus `Setup.SVDRPHostName` übernommen und muss konfiguriert sein. Andernfalls protokolliert das Plugin einen Fehler und überspringt den Hello-Aufruf.
+
+Architektur:
+
+Das Plugin betreibt mehrere Threads:
+
+- ChannelWriterThread: sendet die Kanalliste an den Server (`/extepg/insertvdrchannel`) und wiederholt dies periodisch.
+- EpgReaderThread: ermittelt die aktuell laufenden und kommenden Event-IDs je Kanal und sendet sie an den Server (`/extepg/collectedepg`). Außerdem übernimmt er XMLTV-Updates vom Server in die Schedules von VDR.
+- TimerWriterThread: sendet die Timer-Liste an den Server und liest Timer-Updates von dort.
+- EPG-Worker (innerhalb von RestHandler): übernimmt EPG-Events aus dem Event-Callback von VDR, entfernt Duplikate und sendet sie gebündelt an `/extepg/insertvdrepg`.
+
+Verarbeitung von EPG-Events:
+
+- `ExtEpgHandler::HandleEvent` übergibt jedes VDR-Event an `RestHandler::HandleEvent`. Dort wird das Event nur serialisiert und in eine Warteschlange gelegt, sodass der VDR-Callback nicht auf das Netzwerk wartet.
+- Die Warteschlange enthält höchstens 2000 wartende Events (`MaxEpgQueueSize`). Ist sie voll, wird das älteste wartende Event verworfen, und alle 1000 Verwürfe wird eine Meldung protokolliert.
+- Bereits wartende Events werden an Ort und Stelle aktualisiert. Erfolgreich gesendete und unveränderte Events werden übersprungen. Dafür wird ein Hash des JSON zusammen mit der Endzeit verwendet.
+- Der Worker sendet pro Zyklus bis zu 100 Events (`EpgBatchSize`), gruppiert nach Kanal, also eine Anfrage pro Kanal.
+- Nach einem fehlgeschlagenen Versand werden die Events erneut eingereiht, und der Worker wartet mit exponentiellem Backoff von 1 s bis maximal 60 s.
+- Einträge abgelaufener Events werden aus der Liste der gesendeten Events entfernt.
+- Netzwerkfehler werden pro Endpunkt höchstens alle 5 Minuten gemeldet. Dazwischen wird nur mitgezählt, wie viele Meldungen unterdrückt wurden.
+- Der Worker protokolliert alle 1000 Events Queue-Größe, Anzahl gesendeter Events und Sendezeiten.
+
+Lokale HTTP-Endpunkte des Plugins:
+
+- `GET /trigger?name=epgcache`: lädt den EPG-Cache neu vom Server (`/extepg/getepgcache`) und ersetzt die im Speicher gehaltene Kopie für die EPG-Überschreibungen.
+- `POST /triggerpost?name=epgupdate`: nimmt ein XMLTV-Update als JSON entgegen (Listen aus `Epg_Data`) und wendet es auf die Schedules von VDR an. Ungültiges JSON erhält HTTP 400, unbekannte Namen erhalten HTTP 404.
+
+Vom Server genutzte Endpunkte:
+
+- `POST /extepg/insertvdrchannel`: Kanalliste (Text-Body)
+- `POST /extepg/insertvdrepg`: EPG-Events eines Kanals (JSON-Array, Header `X-ChannelId`)
+- `GET /extepg/getepgcache`: EPG-Cache als JSON-Map
+- `POST /extepg/collectedepg?vdr=<host>`: Event-IDs je Kanal (JSON)
+- `GET /extepg/dropoutdated?channelid=&segmentstart=&segmentend=&tableid=&version=`: entfernt veraltete Segmente
+- `POST /extepg/timerupdate`, `GET /extepg/gettimerupdates?vdr=&type=`, `POST /extepg/marktimerupdate` (Header `X-VDR`, `X-MOD`): Timer-Synchronisation
+- `GET /extepg/updatemargins?machineName=&marginStart=&marginEnd=`: Aufnahmeränder
+- `GET /extepg/hello?machineName=&host=&port=&tz=`: Anmeldung beim Start
+
+Weitere Dokumentation finden Sie im Verzeichnis docs.
+
+Protokollierung:
+
+Das Plugin protokolliert mit `esyslog` und `dsyslog` von VDR. Zeilen, die mit `[extepg]` beginnen, stammen vom Plugin. Wichtige Meldungen:
+
+- `Network error: <endpoint>`: der Server war nicht erreichbar (gedrosselt)
+- `Server Error: <code>: <endpoint>`: der Server hat mit HTTP-Status 400 oder höher geantwortet
+- `EPG queue full, dropped N events so far`: der EPG-Worker kommt mit den eingehenden Events nicht hinterher
+- `EPG worker: queue size ..., sent ..., last send ..., avg send ...`: Durchsatzstatistik
+
+Lizenz:
+
+Siehe die Datei COPYING.

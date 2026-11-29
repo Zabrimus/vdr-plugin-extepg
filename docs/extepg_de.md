@@ -28,26 +28,31 @@ vdr -P "extepg --serverUrl=http://192.168.1.10:8080 --localServerHost=vdr.local 
 ```
 
 Der Hostname für VDR kommt aus `Setup.SVDRPHostName`. Ist er nicht gesetzt, meldet das Plugin einen Fehler und überspringt den Hello-Aufruf.
+Der Hostname muss für jedes Plugin eindeutig sein, da er für die Kommunikation mit dem Server verwendet wird.
 
-### Lokale Endpunkte (Plugin empfängt)
+### REST-API des VDR-Plugins `extepg`
 
-| Methode | Pfad | Funktion |
-|---|---|---|
-| GET | `/trigger?name=epgcache` | Lädt den EPG-Cache vom Server neu |
-| POST | `/triggerpost?name=epgupdate` | Verarbeitet eine JSON-Liste `EpgUpdateLists` |
+Diese Dokumentation beschreibt die HTTP-Schnittstellen in beide Richtungen: Endpunkte, die das Plugin empfängt, und Endpunkte, an die das Plugin sendet. URLs, Methoden, Query-Parameter und Header orientieren sich an `resthandler.cpp`. Feldnamen und Body-Formate in den Beispielen wurden nicht vollständig gegen den Quellcode und die Serverseite geprüft, sie sind als Orientierung gedacht und mit `Offene Punkte` gekennzeichnet.
 
-Ungültiges JSON wird mit HTTP 400 beantwortet, ein unbekannter `name` mit HTTP 404.
+#### Übersicht
 
-### Ausgehende Endpunkte (Plugin sendet)
+| Richtung | Methode | Pfad | Zweck |
+|---|---|---|---|
+| Eingehend | GET | `/trigger?name=epgcache` | EPG-Cache neu laden |
+| Eingehend | POST | `/triggerpost?name=epgupdate` | XMLTV-Update als JSON anwenden |
+| Ausgehend | GET | `/extepg/hello` | Anmeldung beim Start |
+| Ausgehend | POST | `/extepg/insertvdrchannel` | Kanalliste senden |
+| Ausgehend | POST | `/extepg/insertvdrepg` | EPG-Events eines Kanals senden |
+| Ausgehend | GET | `/extepg/getepgcache` | EPG-Cache abrufen |
+| Ausgehend | POST | `/extepg/collectedepg` | Event-IDs pro Kanal senden |
+| Ausgehend | GET | `/extepg/dropoutdated` | veraltete Segmente entfernen |
+| Ausgehend | POST | `/extepg/timerupdate` | Timer-Änderung senden |
+| Ausgehend | GET | `/extepg/gettimerupdates` | Timer-Änderungen abrufen |
+| Ausgehend | POST | `/extepg/marktimerupdate` | Timer-Änderung als verarbeitet markieren |
+| Ausgehend | GET | `/extepg/updatemargins` | Aufnahmerand abrufen |
 
-- `POST /extepg/insertvdrchannel`: Kanalliste (Textkörper)
-- `POST /extepg/insertvdrepg`: EPG-Events, eine JSON-Liste pro Kanal (Header `X-ChannelId`)
-- `GET /extepg/getepgcache`: EPG-Cache als JSON-Map
-- `POST /extepg/collectedepg?vdr=<host>`: Event-IDs pro Kanal
-- `GET /extepg/dropoutdated?channelid=&segmentstart=&segmentend=&tableid=&version=`: entfernt veraltete Segmente
-- `POST /extepg/timerupdate`, `GET /extepg/gettimerupdates?vdr=&type=`, `POST /extepg/marktimerupdate` (Header `X-VDR`, `X-MOD`): Timer-Synchronisation
-- `GET /extepg/updatemargins?machineName=&marginStart=&marginEnd=`: Aufnahmerand
-- `GET /extepg/hello?machineName=&host=&port=&tz=`: Anmeldung beim Start
+Alle ausgehenden Aufrufe verwenden die Basis-URL aus `--serverUrl`. Der lokale Server des Plugins hört auf `--localServerPort`.
+Weiter Informationen zur der API befindet sich in extepg-rest-api.md.
 
 ### EPG-Verarbeitung
 
@@ -67,11 +72,3 @@ Alle Meldungen beginnen mit `[extepg]` und gehen an das Syslog. Wichtig sind:
 - `Server Error: <code>: <endpoint>`: Der Server antwortete mit Status 400 oder höher.
 - `EPG queue full, dropped N events so far`: Der Worker kommt mit dem Zulauf nicht mit.
 - `EPG worker: queue size ..., sent ..., last send ..., avg send ...`: Durchsatz-Statistik, alle 1000 Events.
-
-### Bekannte Einschränkungen
-
-- Keine Request-Timeouts am HTTP-Client. Ein hängender Request kann das Beenden blockieren.
-- Die Thread-Sicherheit von `glz::http_client` ist nicht belegt.
-- Die Warteschlange liegt nur im Speicher. Nicht gesendete Events gehen beim Beenden oder Neustart verloren.
-- Das Batch-Format für `/extepg/insertvdrepg` (JSON-Liste mehrerer Events in einem Request) ist noch nicht gegen den Server geprüft.
-- Die Änderungserkennung nutzt `std::hash` über das JSON. Eine Kollision würde ein Event überspringen.
