@@ -65,6 +65,7 @@ typedef struct EpgUpdateLists {
     std::map<std::string, std::vector<Epg_Data>> epg_new_xmltv; // Liste 1
     std::map<std::string, std::vector<unsigned int>> epg_unknown_xmltv; // Liste 2
     std::map<std::string, std::vector<Epg_Both>> epg_xmltv_vdr; // Liste 3
+    std::map<std::string, std::vector<Epg_Data>> epg_new_vdr; // Liste 4
 } EpgUpdateLists;
 
 // all database epg data (Key: channelId + '.' + eventId, Value: EpgData)
