@@ -78,6 +78,13 @@ This ensures that the EPG and the channel list are only written by one VDR. The 
 the current timers to the server, including timers created by the clients.
 The clients are fairly modest and always only read the current EPG from the server.
 
+As an alternative for clients, there is another option that works entirely without the plugin:
+Before each VDR startup, retrieve the current EPG and save it to the VDR `epg.data` file. For example, using
+```curl http://server:port/extepg/getallepg -o /storage/.config/vdropt/epg.data```
+The current EPG data is updated regularly, and the transfer is quite fast.
+However, if the client also updates EPG data, the currently loaded EPG will be replaced by the DVB EPG.
+So it all comes down to weighing the pros and cons.
+
 Architecture:
 
 The plugin runs several threads:

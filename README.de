@@ -80,6 +80,13 @@ Damit wird erreicht, das das EPG und die Kanaliste nur von einem VDR eingetragen
 immer die aktuellen Timer an den Server. Auch Timer, die von den Clients erzeugt wurden.
 Die Clients sind recht bescheiden und lesen immer nur das aktuelle EPG vom Server.
 
+Als Alternative für die Clients gibt es noch eine Möglichkeit, die völlig ohne das Plugin auskommt:
+Man holt sich vor jedem VDR Start das aktuelle EPG und speichert es in der VDR epg.data. Z.B. mit
+```curl http://server:port/getallepg -o /storage/.cache/vdr/epg.data```
+Die aktuellen EPG Daten werden regelmäßig aktualisiert und der Transfer geht ziemlich schnell vonstatten.
+Sollte der Client allerdings auch EPG Daten aktualisieren, wird das gerade geladene EPG durch das DVB EPG ersetzt.
+Das ist also alles eine Frage der Abwägung.
+
 Architektur:
 
 Das Plugin betreibt mehrere Threads:
