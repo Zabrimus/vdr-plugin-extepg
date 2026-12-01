@@ -49,6 +49,35 @@ Example VDR call:
 
 The local HTTP server is started in `RestHandler::Init`. The VDR hostname is taken from `Setup.SVDRPHostName` and must be configured, otherwise the plugin logs an error and skips the hello call.
 
+Remarks:
+
+The sensible choice of the parameters '-c/--channel', '-e/--epg' and '-t/--timer' depends heavily on the local
+infrastructure. If only one VDR is involved in the network, all 3 parameters should be set, but with 2 or more VDRs
+you should think about what makes sense.
+It is possible, but not very useful, if e.g. all VDRs add the channels and the EPG.
+For example, using '-c/--channel' with several VDRs that have different VDR channels.conf can lead to strange
+behavior, and search timers based on channel groups may not deliver the desired result.
+Having all participating VDRs add the EPG only causes unnecessary load. VDR clients without local timers
+do not need to transfer their local timers either.
+
+As an example, here is my local setup:
+- One VDR that is only responsible for the EPG and regularly performs EPG scans. This VDR has no timers and makes no recordings.
+- x VDRs that serve as recording VDRs, with a 1:1 relationship to the end-customer VDRs, which also have an output device and a television connected.
+- x VDR clients for the end customers that make no local recordings and have no local timers. The EPG scan is also switched off. Created timers are automatically transferred by the VDR via SVDRP to the recording server and are available there.
+The goal was a three-way split (EPG, recording server, client), disjoint timers and no shared video directory.
+
+What is sensible here?
+- EPG server:
+    Only the parameters '-c/--channel' and '-e/--epg'.
+- Recording server:
+    Only the parameter '-t/--timer'.
+- Clients:
+    None of the three parameters '-c/--channel', '-t/--timer' and '-e/--epg'.
+
+This ensures that the EPG and the channel list are only written by one VDR. The recording servers always send
+the current timers to the server, including timers created by the clients.
+The clients are fairly modest and always only read the current EPG from the server.
+
 Architecture:
 
 The plugin runs several threads:

@@ -49,6 +49,37 @@ Beispielaufruf von VDR:
 
 Der lokale HTTP-Server wird in `RestHandler::Init` gestartet. Der VDR-Hostname wird aus `Setup.SVDRPHostName` übernommen und muss konfiguriert sein. Andernfalls protokolliert das Plugin einen Fehler und überspringt den Hello-Aufruf.
 
+Bemerkungen:
+Die vernünftige Auswahl der Parameter '-c/--channel', 'e/--epg' und '-t/--timer' hängt sehr stark von der lokalen
+Infrastruktur ab. Ist nur ein VDR im Netz beteiligt, dann sollten alle 3 Parameter gesetzt werden, aber ab 2 VDR
+sollte man sich Gedanken machen, was sinnvoll ist.
+Es ist möglich, aber wenig sinnvoll, wenn z.B. alle VDR die Kanäle und das EPG eintragen.
+Z.B. kann die Angabe von '-c/--channel' bei mehreren VDR mit unterschiedlichen VDR channels.conf zu seltsamen
+Verhalten führen und Suchtimer über Kanalgruppen nicht das gewünschte Ergebnis liefern.
+Das EPG von allen beteiligten VDR eintragen zu lassen führt nur zu überflüssiger Last. VDR Client ohne lokale Timer,
+müssen auch die lokalen Timer nicht übertragen.
+
+Als Beispiel mein lokales Setup:
+- Ein VDR, der nur für das EPG zuständig ist und regelmäßig EPG Scans macht. Timer hat dieser VDR nicht und macht auch keine Aufnahmen.
+- x VDR, die als Aufnahme-VDR dienen, wobei es eine 1:1 Beziehung zu den Endkunden-VDR gibt, die auch
+  ein Ausgabedevice haben und ein Fernseher angeschlossen ist.
+- x VDR Clients für den Endkunden, die keine lokalen Aufnahmen vornehmen und keine lokalen Timer haben. Auch der
+  EPG Scan ist abgeschaltet. Erstellte Timer werden automatisch vom VDR per SVDRP an den Aufnahmeserver übertragen
+  und sind dort verfügbar.
+Ziel war eine Dreiteilung (EPG, Aufnahmeserver, Client), disjunkte Timer und kein geshartes Video-Verzeichnis.
+
+Was ist hier an der Stelle sinnvoll?
+- EPG Server:
+    Nur die Parameter '-c/--channel' und 'e/--epg'.
+- Aufnahmeserver:
+    Nur der Parameter '-t/--timer'.
+- Clients:
+    Keines der drei Parameter '-c/--channel', '-t/--timer' und '-e/--epg'.
+
+Damit wird erreicht, das das EPG und die Kanaliste nur von einem VDR eingetragen wird. Die Aufnahmeserver senden
+immer die aktuellen Timer an den Server. Auch Timer, die von den Clients erzeugt wurden.
+Die Clients sind recht bescheiden und lesen immer nur das aktuelle EPG vom Server.
+
 Architektur:
 
 Das Plugin betreibt mehrere Threads:
@@ -97,5 +128,5 @@ Das Plugin protokolliert mit `esyslog` und `dsyslog` von VDR. Zeilen, die mit `[
 - `EPG worker: queue size ..., sent ..., last send ..., avg send ...`: Durchsatzstatistik
 
 Lizenz:
-
 Siehe die Datei COPYING.
+
