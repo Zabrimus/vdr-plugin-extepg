@@ -50,7 +50,7 @@ DEFINES += -DPLUGIN_NAME_I18N='"$(PLUGIN)"'
 
 ### The object files (add further files here):
 
-OBJS = $(PLUGIN).o resthandler.o epgreader.o extepghandler.o timerwriter.o channelwriter.o
+OBJS = $(PLUGIN).o resthandler.o epgreader.o extepghandler.o timerwriter.o channelwriter.o hellothread.o
 
 ### The main target:
 

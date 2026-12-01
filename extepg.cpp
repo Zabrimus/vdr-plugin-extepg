@@ -10,6 +10,7 @@
 #include <vdr/menu.h>
 #include "extepg.h"
 #include "epgreader.h"
+#include "hellothread.h"
 #include "vdr/svdrp.h"
 
 static const char* VERSION = "0.0.1";
@@ -108,6 +109,11 @@ bool cPluginExtEpg::Start() {
 
     if (sendTimer) {
         TimerWriterThread::getInstance().Start();
+    }
+
+    if (!sendChannels && !sendEpg && !sendTimer) {
+        // we need to start a discrete hello thread
+        HelloThread::getInstance().Start();
     }
 
     return true;
