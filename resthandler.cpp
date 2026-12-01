@@ -1,5 +1,7 @@
 #include <format>
 #include <chrono>
+#include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <atomic>
 #include <deque>
@@ -332,6 +334,27 @@ void RestHandler::UpdateMargins(char* vdr, int margin_start, int margin_stop) {
     savedStop = margin_stop;
 }
 
+// Ermittelt den IANA-Zonennamen:
+// Erst /etc/localtime vollstaendig aufgeloest,
+// dann zuletzt current_zone() (das bei Zwischen-Symlinks wie /var/run/localtime auf Etc/UTC faellt)
+static std::string GetLocalTimezoneName() {
+    constexpr std::string_view zoneinfo = "zoneinfo/";
+
+    std::error_code ec;
+    auto target = std::filesystem::canonical("/etc/localtime", ec);
+    if (!ec) {
+        auto path = target.generic_string();
+        if (auto pos = path.rfind(zoneinfo); pos != std::string::npos) {
+            auto name = path.substr(pos + zoneinfo.size());
+            if (!name.empty()) {
+                return name;
+            }
+        }
+    }
+
+    return std::string(std::chrono::current_zone()->name());
+}
+
 bool RestHandler::SendHello() {
     const glz::http_headers headers = {
         {"Content-Type", "text/plain"},
@@ -343,7 +366,7 @@ bool RestHandler::SendHello() {
     }
 
     // get local timezone
-    std::string_view localTimezone = std::chrono::current_zone()->name();
+    const auto localTimezone = GetLocalTimezoneName();
 
     auto cmdUrl = std::format("{}/extepg/hello?machineName={}&host={}&port={}&tz={}",
                               url, Setup.SVDRPHostName, host, port, localTimezone);

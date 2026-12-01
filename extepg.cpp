@@ -73,6 +73,12 @@ bool cPluginExtEpg::ProcessArgs(int argc, char* argv[]) {
         }
     }
 
+    // check if all required parameters are set
+    if (serverUrl.empty() || host.empty() || port.empty()) {
+        esyslog("extepg: missing required parameters. Either serverUrl, localServerHost or localServerPort");
+        return false;
+    }
+
     return true;
 }
 
