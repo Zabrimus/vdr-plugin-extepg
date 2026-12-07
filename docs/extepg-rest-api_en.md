@@ -25,7 +25,7 @@ All outgoing calls use the base URL from `--serverUrl`. The plugin's local serve
 
 ##### GET `/trigger`
 
-Reloads the EPG cache from the server and replaces the local copy. The fetch runs in its own thread. The call waits up to 10 seconds for the result. If it takes longer, it responds with 202 and the reload continues in the background. If a call arrives while a fetch is already running, another fetch follows so that no change on the server is lost.
+Reloads the EPG cache from the server and replaces the local copy. The fetch runs in its own thread. The call waits up to 4 seconds for the result. If it takes longer, it responds with 202 and the reload continues in the background. If a call arrives while a fetch is already running, another fetch follows so that no change on the server is lost.
 
 Parameters (query):
 

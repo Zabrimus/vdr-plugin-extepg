@@ -18,7 +18,7 @@ void EpgReaderThread::Stop() {
     dsyslog("extepg: destroy epg reader thread");
 }
 
-void EpgReaderThread::collectSchedules() {
+std::map<std::string, std::vector<unsigned int>> EpgReaderThread::collectSchedules() {
     std::map<std::string, std::vector<unsigned int>> events = {};
 
     {
@@ -35,8 +35,7 @@ void EpgReaderThread::collectSchedules() {
         }
     }
 
-    RestHandler::getInstance().SendCollectedEpg(events);
-    events.clear();
+    return events;
 }
 
 void EpgReaderThread::Action() {
@@ -46,8 +45,14 @@ void EpgReaderThread::Action() {
     while (Running()) {
         bool expected = false;
         if (updateInProgress.compare_exchange_strong(expected, true)) {
-            collectSchedules();
+            // Das Flag schuetzt nur das Einsammeln (processEpgLists gibt die Schedules-Sperre
+            // zwischen den Kanaelen frei). Vor dem Senden freigeben: Der Server antwortet sofort
+            // und schickt sein /triggerpost epgupdate evtl. noch, bevor dieser HTTP-Aufruf
+            // zurueckkehrt. Mit gesetztem Flag wuerde das Update dann mit 503 abgelehnt.
+            auto events = collectSchedules();
             updateInProgress = false;
+
+            RestHandler::getInstance().SendCollectedEpg(events);
         }
 
         // wait for the next timer loop

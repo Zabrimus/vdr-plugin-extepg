@@ -25,7 +25,7 @@ Alle ausgehenden Aufrufe verwenden die Basis-URL aus `--serverUrl`. Der lokale S
 
 ##### GET `/trigger`
 
-Lädt den EPG-Cache vom Server neu und ersetzt die lokale Kopie. Der Abruf läuft in einem eigenen Thread. Der Aufruf wartet bis zu 10 Sekunden auf das Ergebnis. Dauert es länger, antwortet er mit 202 und das Neuladen läuft im Hintergrund weiter. Kommt ein Aufruf, während bereits ein Abruf läuft, folgt danach ein weiterer Abruf, damit keine Änderung des Servers verloren geht.
+Lädt den EPG-Cache vom Server neu und ersetzt die lokale Kopie. Der Abruf läuft in einem eigenen Thread. Der Aufruf wartet bis zu 4 Sekunden auf das Ergebnis. Dauert es länger, antwortet er mit 202 und das Neuladen läuft im Hintergrund weiter. Kommt ein Aufruf, während bereits ein Abruf läuft, folgt danach ein weiterer Abruf, damit keine Änderung des Servers verloren geht.
 
 Parameter (Query):
 

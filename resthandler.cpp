@@ -67,7 +67,8 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
                        // Der Abruf laeuft im Reload-Thread. Hier wird nur begrenzt gewartet: Ist er
                        // rechtzeitig fertig, gilt wie frueher 200 = Cache ersetzt. Sonst 202, damit sich
                        // der Handler nicht mit einem Server verklemmt, der auf diese Antwort wartet.
-                       const auto result = getInstance().ReloadEpgCache(std::chrono::seconds(10));
+                       // Unter 5 s bleiben: so lange wartet der TriggerClient des extepg-Servers.
+                       const auto result = getInstance().ReloadEpgCache(std::chrono::seconds(4));
                        if (!result.has_value()) {
                            res.status(202);
                        } else if (*result) {
