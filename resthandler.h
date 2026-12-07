@@ -117,6 +117,8 @@ public:
 
     bool SendHello();
 
+    void ReloadEpgCacheAsync();
+
 private:
     static EpgData createEpgData(const cEvent* event);
     std::string serializeEpgData(const EpgData& data);
@@ -163,5 +165,9 @@ private:
     std::condition_variable epgQueueCv;
     std::thread epgWorker;
     std::atomic<bool> epgWorkerRunning{false};
+
+    std::mutex cacheReloadMutex;
+    std::thread cacheReloadThread;
+    std::atomic<bool> cacheReloadRunning{false};
     std::size_t droppedEpgEvents{0};
 };

@@ -25,13 +25,16 @@ All outgoing calls use the base URL from `--serverUrl`. The plugin's local serve
 
 ##### GET `/trigger`
 
-Reloads the EPG cache from the server and replaces the local copy.
+Reloads the EPG cache from the server and replaces the local copy. The reload runs asynchronously in its own thread, the call returns immediately. If a reload is already running, no further one is started.
 
 Parameters (query):
 
 - `name` (required): `epgcache`
 
-Response: HTTP 200. On errors the previous cache is kept, but the response remains 200.
+Responses:
+
+- HTTP 202: reload started. If the later fetch fails, the previous cache is kept.
+- HTTP 404: unknown `name`
 
 Example:
 
@@ -106,9 +109,10 @@ Example body:
 
 Responses:
 
-- HTTP 200: update accepted
+- HTTP 200: update applied
 - HTTP 400 (body `Invalid JSON`): JSON could not be parsed
 - HTTP 404: unknown `name`
+- HTTP 503 (body `EPG update in progress`): another EPG operation is running, the update was **not** applied and has to be sent again later
 
 Example:
 

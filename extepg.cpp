@@ -14,8 +14,7 @@
 #include "vdr/svdrp.h"
 
 static const char* VERSION = "0.0.1";
-static const char* DESCRIPTION = "Enter description for 'extepg' plugin";
-static const char* MAINMENUENTRY = "Extepg";
+static const char* DESCRIPTION = "Connects VDR with an external EPG server";
 
 cPluginExtEpg::cPluginExtEpg() {
     // Initialize any member variables here.
@@ -29,11 +28,18 @@ cPluginExtEpg::~cPluginExtEpg() {
 
 const char* cPluginExtEpg::Version() { return VERSION; }
 const char* cPluginExtEpg::Description() { return DESCRIPTION; }
-const char* cPluginExtEpg::MainMenuEntry() { return MAINMENUENTRY; }
+// kein Hauptmenue-Eintrag, das Plugin hat kein OSD
+const char* cPluginExtEpg::MainMenuEntry() { return nullptr; }
 
 const char* cPluginExtEpg::CommandLineHelp() {
-    // Return a string that describes all known command line options.
-    return nullptr;
+    return "  -u URL,   --serverUrl=URL          base URL of the extepg server (required)\n"
+           "                                     e.g. http://192.168.1.10:8080\n"
+           "  -h HOST,  --localServerHost=HOST   host name or IP under which the server reaches\n"
+           "                                     this plugin (required)\n"
+           "  -p PORT,  --localServerPort=PORT   port of the plugin's local HTTP server (required)\n"
+           "  -c,       --channel                send the channel list to the server\n"
+           "  -e,       --epg                    send the VDR EPG to the server\n"
+           "  -t,       --timer                  send the timers of this VDR to the server\n";
 }
 
 bool cPluginExtEpg::ProcessArgs(int argc, char* argv[]) {
@@ -181,24 +187,11 @@ bool cPluginExtEpg::Service(const char* Id, void* Data) {
 }
 
 const char** cPluginExtEpg::SVDRPHelpPages() {
-    static const char* HelpPages[] = {
-        "DATE\n"
-        "    Print the current date.",
-        "TIME [ raw ]\n"
-        "    Print the current time.\n"
-        "    If the optional keyword 'raw' is given, the result will be the\n"
-        "    raw time_t data.",
-        nullptr
-    };
-
-    return HelpPages;
+    // keine SVDRP-Befehle
+    return nullptr;
 }
 
 cString cPluginExtEpg::SVDRPCommand(const char* Command, const char* Option, int& ReplyCode) {
-    if (strcasecmp(Command, "TUPD") == 0) {
-        return nullptr;
-    }
-
     return nullptr;
 }
 

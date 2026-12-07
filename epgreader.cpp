@@ -59,8 +59,6 @@ void EpgReaderThread::Action() {
 }
 
 bool EpgReaderThread::processEpgLists(const EpgUpdateLists& list) {
-    int count = 0;
-
     bool expected = false;
     if (!updateInProgress.compare_exchange_strong(expected, true)) {
         // collectSchedules or another update is running, the caller has to retry later
@@ -70,93 +68,94 @@ bool EpgReaderThread::processEpgLists(const EpgUpdateLists& list) {
 
     auto start = std::chrono::high_resolution_clock::now();
 
-    // 4. Events, die normalerweise aus dem DVB Stream gelesen werden, hier aber nicht vorhanden sind
-    count = 0;
+    int addedVdr = 0;
+    int addedXmltv = 0;
+    int deletedUnknown = 0;
+    int deletedXmltvVdr = 0;
+
+    // Liste 4: Events, die normalerweise aus dem DVB-Stream gelesen werden, hier aber nicht vorhanden sind
     for (const auto& epg_new_vdr : list.epg_new_vdr) {
-        {
-            LOCK_SCHEDULES_WRITE;
+        LOCK_SCHEDULES_WRITE;
 
-            const auto schedules = const_cast<cSchedule*>(Schedules->GetSchedule(tChannelID::FromString(epg_new_vdr.first.c_str())));
-            if (schedules != nullptr) {
-                for (auto& epg_entry : epg_new_vdr.second) {
-                    if (schedules->GetEventById(epg_entry.event_id) == nullptr) {
-                        schedules->AddEvent(createEvent(epg_entry, epg_entry.event_id));
-                        count++;
-                    }
-                }
-
-                if (count > 0) {
-                    schedules->Sort();
+        const auto schedules = const_cast<cSchedule*>(Schedules->GetSchedule(tChannelID::FromString(epg_new_vdr.first.c_str())));
+        if (schedules != nullptr) {
+            int changed = 0;
+            for (auto& epg_entry : epg_new_vdr.second) {
+                if (schedules->GetEventById(epg_entry.event_id) == nullptr) {
+                    schedules->AddEvent(createEvent(epg_entry, epg_entry.event_id));
+                    changed++;
                 }
             }
+
+            if (changed > 0) {
+                schedules->Sort();
+            }
+            addedVdr += changed;
         }
     }
 
-    printf("Anzahl der neuen VDR-Einträge: %d\n", count);
-
-    // 1. new XML entries
-    count = 0;
+    // Liste 1: neue XMLTV-Events
     for (const auto& epg_new_xmltv : list.epg_new_xmltv) {
-        {
-            LOCK_SCHEDULES_WRITE;
+        LOCK_SCHEDULES_WRITE;
 
-            const auto schedules = const_cast<cSchedule*>(Schedules->GetSchedule(tChannelID::FromString(epg_new_xmltv.first.c_str())));
-            if (schedules != nullptr) {
-                for (auto& epg_entry : epg_new_xmltv.second) {
-                    // bei wiederholtem Update nicht doppelt anlegen
-                    if (schedules->GetEventById(epg_entry.xmltv_event_id) == nullptr) {
-                        schedules->AddEvent(createEvent(epg_entry, epg_entry.xmltv_event_id));
-                        count++;
-                    }
-                }
-
-                if (count > 0) {
-                    schedules->Sort();
+        const auto schedules = const_cast<cSchedule*>(Schedules->GetSchedule(tChannelID::FromString(epg_new_xmltv.first.c_str())));
+        if (schedules != nullptr) {
+            int changed = 0;
+            for (auto& epg_entry : epg_new_xmltv.second) {
+                // bei wiederholtem Update nicht doppelt anlegen
+                if (schedules->GetEventById(epg_entry.xmltv_event_id) == nullptr) {
+                    schedules->AddEvent(createEvent(epg_entry, epg_entry.xmltv_event_id));
+                    changed++;
                 }
             }
+
+            if (changed > 0) {
+                schedules->Sort();
+            }
+            addedXmltv += changed;
         }
     }
 
-    // 2. Events with an xmltv_event_id which does not exists
-    count = 0;
+    // Liste 2: Events mit einer xmltv_event_id, die es nicht mehr gibt
     for (const auto& epg_unknown : list.epg_unknown_xmltv) {
-        {
-            LOCK_SCHEDULES_WRITE;
+        LOCK_SCHEDULES_WRITE;
 
-            auto schedules = const_cast<cSchedule*>(Schedules->GetSchedule(tChannelID::FromString(epg_unknown.first.c_str())));
-            if (schedules != nullptr) {
-                for (auto& epg_entry : epg_unknown.second) {
-                    const auto c = const_cast<cEvent*>(schedules->GetEventById(epg_entry));
-                    if (c) {
-                        schedules->DelEvent(c);
-                        count++;
-                    }
+        auto schedules = const_cast<cSchedule*>(Schedules->GetSchedule(tChannelID::FromString(epg_unknown.first.c_str())));
+        if (schedules != nullptr) {
+            bool changed = false;
+            for (auto& epg_entry : epg_unknown.second) {
+                if (const auto c = const_cast<cEvent*>(schedules->GetEventById(epg_entry)); c != nullptr) {
+                    schedules->DelEvent(c);
+                    deletedUnknown++;
+                    changed = true;
                 }
+            }
 
-                if (count > 0) {
-                    schedules->Sort();
-                }
+            if (changed) {
+                // DelEvent haelt die Sortierung, markiert den Schedule aber nicht als geaendert
+                schedules->SetModified();
             }
         }
     }
 
-    // 4. Events with both xmltv_event_id and vdr_event_id
-    count = 0;
+    // Liste 3: Events mit xmltv_event_id und vdr_event_id, das XMLTV-Event wird nicht mehr benoetigt
     for (const auto& epg_xmltv_vdr : list.epg_xmltv_vdr) {
-        {
-            LOCK_SCHEDULES_WRITE;
-            auto schedules = const_cast<cSchedule*>(Schedules->GetSchedule(tChannelID::FromString(epg_xmltv_vdr.first.c_str())));
-            if (schedules != nullptr) {
-                for (auto& epg_entry : epg_xmltv_vdr.second) {
-                    if (const auto c = const_cast<cEvent*>(schedules->GetEventById(epg_entry.xmltv_event_id)); c != nullptr) {
-                        schedules->DelEvent(c);
-                        count++;
-                    }
-                }
+        LOCK_SCHEDULES_WRITE;
 
-                if (count > 0) {
-                    schedules->Sort();
+        auto schedules = const_cast<cSchedule*>(Schedules->GetSchedule(tChannelID::FromString(epg_xmltv_vdr.first.c_str())));
+        if (schedules != nullptr) {
+            bool changed = false;
+            for (auto& epg_entry : epg_xmltv_vdr.second) {
+                if (const auto c = const_cast<cEvent*>(schedules->GetEventById(epg_entry.xmltv_event_id)); c != nullptr) {
+                    schedules->DelEvent(c);
+                    deletedXmltvVdr++;
+                    changed = true;
                 }
+            }
+
+            if (changed) {
+                // DelEvent haelt die Sortierung, markiert den Schedule aber nicht als geaendert
+                schedules->SetModified();
             }
         }
     }
@@ -166,7 +165,8 @@ bool EpgReaderThread::processEpgLists(const EpgUpdateLists& list) {
     auto stop = std::chrono::high_resolution_clock::now();
     auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(stop - start);
 
-    dsyslog("[extepg] Update epg took %lld ms.", static_cast<long long>(duration.count()));
+    dsyslog("[extepg] Update epg took %lld ms: added %d VDR and %d XMLTV events, deleted %d unknown and %d replaced XMLTV events",
+            static_cast<long long>(duration.count()), addedVdr, addedXmltv, deletedUnknown, deletedXmltvVdr);
 
     return true;
 }

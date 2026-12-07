@@ -40,6 +40,11 @@ void LogNetworkError(const char* endpoint) {
     }
 }
 
+// Wert fuer einen Query-Parameter kodieren
+static std::string Enc(std::string_view value) {
+    return glz::url_encode(value);
+}
+
 struct read_opts : glz::opts {
     bool skip_null_members = true;
     bool error_on_unknown_keys = false;
@@ -59,14 +64,14 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
                    }
 
                    if (name == "epgcache") {
-                       // reload epgcache
-                       auto ca = getInstance().GetEpgCache();
-
-                       if (!ca.empty()) {
-                           std::scoped_lock lock(allEpgDataMutex);
-                           allEpgData.swap(ca);
-                       }
+                       // Asynchron neu laden: ein synchroner Rueckruf zum Server aus diesem Handler
+                       // verklemmt sich, wenn der Server auf die Antwort von /trigger wartet.
+                       getInstance().ReloadEpgCacheAsync();
+                       res.status(202);
+                       return;
                    }
+
+                   res.status(404);
                }
     );
 
@@ -118,6 +123,36 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
 void RestHandler::Stop() {
     StopEpgWorker();
     server.stop();
+
+    std::scoped_lock lock(cacheReloadMutex);
+    if (cacheReloadThread.joinable()) {
+        cacheReloadThread.join();
+    }
+}
+
+void RestHandler::ReloadEpgCacheAsync() {
+    std::scoped_lock lock(cacheReloadMutex);
+
+    if (cacheReloadRunning.exchange(true)) {
+        // laeuft bereits, ein weiteres Neuladen ist nicht noetig
+        return;
+    }
+
+    if (cacheReloadThread.joinable()) {
+        // vorheriger Lauf ist bereits fertig (cacheReloadRunning war false)
+        cacheReloadThread.join();
+    }
+
+    cacheReloadThread = std::thread([this] {
+        auto ca = GetEpgCache();
+
+        if (!ca.empty()) {
+            std::scoped_lock lock(allEpgDataMutex);
+            allEpgData.swap(ca);
+        }
+
+        cacheReloadRunning = false;
+    });
 }
 
 bool RestHandler::AddEpgData(const char* channelId, const std::string& data) {
@@ -201,7 +236,7 @@ void RestHandler::SendCollectedEpg(const std::map<std::string, std::vector<unsig
         return;
     }
 
-    auto cmdUrl = std::format("{}/extepg/collectedepg?vdr={}", url, Setup.SVDRPHostName);
+    auto cmdUrl = std::format("{}/extepg/collectedepg?vdr={}", url, Enc(Setup.SVDRPHostName));
     auto response = client.post(cmdUrl, buffer);
 
     if (!response) {
@@ -238,7 +273,7 @@ void RestHandler::DropOutdated(const char* ChannelId, time_t SegmentStart, time_
 
 bool RestHandler::SendDropOutdated(const PendingDrop& drop) {
     auto cmdUrl = std::format("{}/extepg/dropoutdated?channelid={}&segmentstart={}&segmentend={}&tableid={}&version={}",
-                              url, drop.channelId, drop.segmentStart, drop.segmentEnd, drop.tableId, drop.version);
+                              url, Enc(drop.channelId), drop.segmentStart, drop.segmentEnd, drop.tableId, drop.version);
 
     auto response = client.get(cmdUrl);
 
@@ -281,7 +316,7 @@ bool RestHandler::TimerUpdate(const std::string& timerUpdate) {
 }
 
 std::vector<TimerUpdateData> RestHandler::ReadTimerUpdates(char* vdr, char type) {
-    auto cmdUrl = std::format("{}/extepg/gettimerupdates?vdr={}&type={}", url, vdr, type);
+    auto cmdUrl = std::format("{}/extepg/gettimerupdates?vdr={}&type={}", url, Enc(vdr), type);
     auto response = client.get(cmdUrl);
 
     if (!response) {
@@ -344,7 +379,7 @@ void RestHandler::UpdateMargins(char* vdr, int margin_start, int margin_stop) {
         }
     }
 
-    auto cmdUrl = std::format("{}/extepg/updatemargins?machineName={}&marginStart={}&marginEnd={}", url, vdr, margin_start,
+    auto cmdUrl = std::format("{}/extepg/updatemargins?machineName={}&marginStart={}&marginEnd={}", url, Enc(vdr), margin_start,
                               margin_stop);
     auto response = client.get(cmdUrl);
 
@@ -408,7 +443,7 @@ bool RestHandler::SendHello() {
     const auto localTimezone = GetLocalTimezoneName();
 
     auto cmdUrl = std::format("{}/extepg/hello?machineName={}&host={}&port={}&tz={}",
-                              url, Setup.SVDRPHostName, host, port, localTimezone);
+                              url, Enc(Setup.SVDRPHostName), Enc(host), Enc(port), Enc(localTimezone));
 
     auto response = client.get(cmdUrl, headers);
 
@@ -655,7 +690,7 @@ void RestHandler::EpgWorkerLoop() {
         }
 
         if (sentEpgEvents - reportedEpgEvents >= reportInterval) {
-            esyslog("[extepg] EPG worker: queue size %zu, sent %zu events, last send %.2f ms, avg send %.2f ms",
+            isyslog("[extepg] EPG worker: queue size %zu, sent %zu events, last send %.2f ms, avg send %.2f ms",
                     queueSize, sentEpgEvents, lastSendDuration.count() / 1000.0,
                     static_cast<double>(sendDuration.count()) / 1000.0 / static_cast<double>(sentEpgEvents));
             reportedEpgEvents = sentEpgEvents;

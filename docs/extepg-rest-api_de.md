@@ -25,13 +25,16 @@ Alle ausgehenden Aufrufe verwenden die Basis-URL aus `--serverUrl`. Der lokale S
 
 ##### GET `/trigger`
 
-Lädt den EPG-Cache vom Server neu und ersetzt die lokale Kopie.
+Lädt den EPG-Cache vom Server neu und ersetzt die lokale Kopie. Das Neuladen läuft asynchron in einem eigenen Thread, der Aufruf kehrt sofort zurück. Läuft bereits ein Neuladen, wird kein weiteres gestartet.
 
 Parameter (Query):
 
 - `name` (Pflicht): `epgcache`
 
-Antwort: HTTP 200. Bei Fehlern wird der bisherige Cache beibehalten, die Antwort bleibt jedoch 200.
+Antworten:
+
+- HTTP 202: Neuladen gestartet. Schlägt der spätere Abruf fehl, wird der bisherige Cache beibehalten.
+- HTTP 404: unbekannter `name`
 
 Beispiel:
 
@@ -106,9 +109,10 @@ Beispiel-Body:
 
 Antworten:
 
-- HTTP 200: Update angenommen
+- HTTP 200: Update angewendet
 - HTTP 400 (Body `Invalid JSON`): JSON konnte nicht gelesen werden
 - HTTP 404: unbekannter `name`
+- HTTP 503 (Body `EPG update in progress`): eine andere EPG-Operation läuft gerade, das Update wurde **nicht** angewendet und muss später erneut gesendet werden
 
 Beispiel:
 
