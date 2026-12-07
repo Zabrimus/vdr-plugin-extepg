@@ -25,7 +25,7 @@ Alle ausgehenden Aufrufe verwenden die Basis-URL aus `--serverUrl`. Der lokale S
 
 ##### GET `/trigger`
 
-Lädt den EPG-Cache vom Server neu und ersetzt die lokale Kopie. Das Neuladen läuft asynchron in einem eigenen Thread, der Aufruf kehrt sofort zurück. Läuft bereits ein Neuladen, wird kein weiteres gestartet.
+Lädt den EPG-Cache vom Server neu und ersetzt die lokale Kopie. Der Abruf läuft in einem eigenen Thread. Der Aufruf wartet bis zu 10 Sekunden auf das Ergebnis. Dauert es länger, antwortet er mit 202 und das Neuladen läuft im Hintergrund weiter. Kommt ein Aufruf, während bereits ein Abruf läuft, folgt danach ein weiterer Abruf, damit keine Änderung des Servers verloren geht.
 
 Parameter (Query):
 
@@ -33,7 +33,9 @@ Parameter (Query):
 
 Antworten:
 
-- HTTP 202: Neuladen gestartet. Schlägt der spätere Abruf fehl, wird der bisherige Cache beibehalten.
+- HTTP 200: Cache neu geladen und ersetzt (liefert der Server einen leeren Cache, bleibt der bisherige erhalten)
+- HTTP 202: Neuladen läuft noch im Hintergrund
+- HTTP 502 (Body `Unable to load EPG cache`): Abruf fehlgeschlagen, der bisherige Cache bleibt erhalten
 - HTTP 404: unbekannter `name`
 
 Beispiel:

@@ -64,10 +64,17 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
                    }
 
                    if (name == "epgcache") {
-                       // Asynchron neu laden: ein synchroner Rueckruf zum Server aus diesem Handler
-                       // verklemmt sich, wenn der Server auf die Antwort von /trigger wartet.
-                       getInstance().ReloadEpgCacheAsync();
-                       res.status(202);
+                       // Der Abruf laeuft im Reload-Thread. Hier wird nur begrenzt gewartet: Ist er
+                       // rechtzeitig fertig, gilt wie frueher 200 = Cache ersetzt. Sonst 202, damit sich
+                       // der Handler nicht mit einem Server verklemmt, der auf diese Antwort wartet.
+                       const auto result = getInstance().ReloadEpgCache(std::chrono::seconds(10));
+                       if (!result.has_value()) {
+                           res.status(202);
+                       } else if (*result) {
+                           res.status(200);
+                       } else {
+                           res.status(502).body("Unable to load EPG cache");
+                       }
                        return;
                    }
 
@@ -112,8 +119,29 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
         res.status(200);
     });
 
-    server.bind(atoi(this->port.c_str()));
-    server.start();
+    StartCacheReloader();
+
+    // Port wurde in ProcessArgs geprueft (1..65535)
+    const auto portNumber = static_cast<uint16_t>(std::atoi(this->port.c_str()));
+    server.bind(portNumber);
+
+    // glaze meldet einen Bind-Fehler nur ueber den error_handler (stderr) und start()
+    // kehrt dann stillschweigend zurueck. Deshalb selbst pruefen, ob der Server gebunden ist.
+    asio::error_code bindEc;
+    server.port(bindEc);
+    if (bindEc) {
+        esyslog("[extepg] unable to bind local HTTP server to port %u (port in use or no permission). "
+                "/trigger and /triggerpost are not available, EPG updates from the server will not be received",
+                static_cast<unsigned>(portNumber));
+    } else {
+        // Laufzeitfehler des Servers (z.B. abgebrochene Verbindungen) ins VDR-Log statt nach stderr, gedrosselt
+        server.on_error([](std::error_code ec, std::source_location) {
+            LogNetworkError(std::format("local HTTP server: {}", ec.message()).c_str());
+        });
+
+        server.start();
+        isyslog("[extepg] local HTTP server listening on port %u", static_cast<unsigned>(portNumber));
+    }
 
     if (sendEpg) {
         StartEpgWorker();
@@ -122,37 +150,132 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
 
 void RestHandler::Stop() {
     StopEpgWorker();
-    server.stop();
 
-    std::scoped_lock lock(cacheReloadMutex);
+    // vor server.stop(): weckt einen /trigger-Handler, der noch auf das Neuladen wartet
+    StopCacheReloader();
+
+    server.stop();
+}
+
+void RestHandler::StartCacheReloader() {
+    cacheStopping = false;
+    cacheClient = std::make_unique<glz::http_client>();
+    cacheReloadThread = std::thread([this] { CacheReloadLoop(); });
+}
+
+void RestHandler::StopCacheReloader() {
+    {
+        std::scoped_lock lock(cacheReloadMutex);
+        cacheStopping = true;
+    }
+    cacheReloadCv.notify_all();
+
+    // Der Thread bricht einen laufenden Abruf nach spaetestens ~100 ms ab
     if (cacheReloadThread.joinable()) {
         cacheReloadThread.join();
+    }
+
+    // stoppt den io_context des Clients, ein noch offener Abruf wird verworfen
+    cacheClient.reset();
+}
+
+std::optional<bool> RestHandler::ReloadEpgCache(std::chrono::milliseconds maxWait) {
+    std::unique_lock lock(cacheReloadMutex);
+    if (cacheStopping) {
+        return std::nullopt;
+    }
+
+    // Diese Anforderung gilt erst als erledigt, wenn ein Abruf fertig ist, der nach ihr begonnen hat.
+    // Kommt sie waehrend eines laufenden Abrufs, folgt deshalb ein weiterer Abruf.
+    const auto gen = ++cacheRequestedGen;
+    cacheReloadCv.notify_all();
+
+    const bool done = cacheReloadCv.wait_for(lock, maxWait, [this, gen] {
+        return cacheCompletedGen >= gen || cacheStopping;
+    });
+
+    if (!done || cacheCompletedGen < gen) {
+        return std::nullopt;
+    }
+
+    return cacheLastOk;
+}
+
+void RestHandler::CacheReloadLoop() {
+    std::unique_lock lock(cacheReloadMutex);
+
+    while (true) {
+        cacheReloadCv.wait(lock, [this] { return cacheStopping || cacheRequestedGen > cacheCompletedGen; });
+        if (cacheStopping) {
+            break;
+        }
+
+        // alle bis jetzt angeforderten Generationen werden von diesem Abruf abgedeckt
+        const auto target = cacheRequestedGen;
+        lock.unlock();
+
+        auto data = FetchEpgCacheAbortable();
+        if (data && !data->empty()) {
+            std::scoped_lock dataLock(allEpgDataMutex);
+            allEpgData.swap(*data);
+        }
+
+        lock.lock();
+        if (cacheStopping) {
+            break;
+        }
+        cacheCompletedGen = target;
+        cacheLastOk = data.has_value();
+        cacheReloadCv.notify_all();
     }
 }
 
-void RestHandler::ReloadEpgCacheAsync() {
-    std::scoped_lock lock(cacheReloadMutex);
+std::optional<std::map<std::string, ShortEpgData>> RestHandler::FetchEpgCacheAbortable() {
+    const glz::http_headers headers = {
+        {"Content-Type", "text/plain"},
+    };
 
-    if (cacheReloadRunning.exchange(true)) {
-        // laeuft bereits, ein weiteres Neuladen ist nicht noetig
-        return;
-    }
+    auto future = cacheClient->get_async(url + "/extepg/getepgcache", headers);
 
-    if (cacheReloadThread.joinable()) {
-        // vorheriger Lauf ist bereits fertig (cacheReloadRunning war false)
-        cacheReloadThread.join();
-    }
-
-    cacheReloadThread = std::thread([this] {
-        auto ca = GetEpgCache();
-
-        if (!ca.empty()) {
-            std::scoped_lock lock(allEpgDataMutex);
-            allEpgData.swap(ca);
+    const auto deadline = std::chrono::steady_clock::now() + CacheFetchTimeout;
+    while (future.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready) {
+        if (cacheStopping) {
+            // Beenden: nicht weiter warten, der Abruf wird mit dem Client verworfen
+            return std::nullopt;
         }
+        if (std::chrono::steady_clock::now() >= deadline) {
+            esyslog("[extepg] timeout while loading EPG cache from server");
+            return std::nullopt;
+        }
+    }
 
-        cacheReloadRunning = false;
-    });
+    try {
+        return ParseEpgCacheResponse(future.get());
+    } catch (const std::future_error& e) {
+        esyslog("[extepg] loading EPG cache failed: %s", e.what());
+        return std::nullopt;
+    }
+}
+
+std::optional<std::map<std::string, ShortEpgData>> RestHandler::ParseEpgCacheResponse(
+    const std::expected<glz::response, std::error_code>& response) {
+    if (!response) {
+        LogNetworkError("/extepg/getepgcache");
+        return std::nullopt;
+    }
+
+    if (response->status_code >= 400) {
+        esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/getepgcache");
+        return std::nullopt;
+    }
+
+    std::map<std::string, ShortEpgData> data{};
+    if (auto ec = glz::read<read_opts{}>(data, response->response_body.c_str())) {
+        esyslog("[extepg] Invalid Json: %s\n", glz::format_error(ec, response->response_body.c_str()).c_str());
+        return std::nullopt;
+    }
+
+    return data;
 }
 
 bool RestHandler::AddEpgData(const char* channelId, const std::string& data) {
@@ -205,28 +328,8 @@ std::map<std::string, ShortEpgData> RestHandler::GetEpgCache() {
         {"Content-Type", "text/plain"},
     };
 
-    std::map<std::string, ShortEpgData> data{};
-
-    auto response = client.get(url + "/extepg/getepgcache", headers);
-
-    if (!response) {
-        LogNetworkError("/extepg/getepgcache");
-        return {};
-    }
-
-    if (response->status_code >= 400) {
-        esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/getepgcache");
-        return {};
-    }
-
-    auto ec = glz::read<read_opts{}>(data, response->response_body.c_str());
-
-    if (ec) {
-        esyslog("[extepg] Invalid Json: %s\n", glz::format_error(ec, response->response_body.c_str()).c_str());
-        return {};
-    }
-
-    return data;
+    auto data = ParseEpgCacheResponse(client.get(url + "/extepg/getepgcache", headers));
+    return data ? std::move(*data) : std::map<std::string, ShortEpgData>{};
 }
 
 void RestHandler::SendCollectedEpg(const std::map<std::string, std::vector<unsigned int>>& events) {

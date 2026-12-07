@@ -7,6 +7,7 @@
  */
 
 #include <getopt.h>
+#include <charconv>
 #include <vdr/menu.h>
 #include "extepg.h"
 #include "epgreader.h"
@@ -82,6 +83,14 @@ bool cPluginExtEpg::ProcessArgs(int argc, char* argv[]) {
     // check if all required parameters are set
     if (serverUrl.empty() || host.empty() || port.empty()) {
         esyslog("extepg: missing required parameters. Either serverUrl, localServerHost or localServerPort");
+        return false;
+    }
+
+    // Port pruefen: atoi wuerde bei ungueltigen Werten 0 liefern und an einen zufaelligen Port binden
+    int portNumber = 0;
+    const auto [ptr, ec] = std::from_chars(port.data(), port.data() + port.size(), portNumber);
+    if (ec != std::errc() || ptr != port.data() + port.size() || portNumber < 1 || portNumber > 65535) {
+        esyslog("extepg: invalid localServerPort '%s', expected a number between 1 and 65535", port.c_str());
         return false;
     }
 

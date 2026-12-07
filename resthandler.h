@@ -11,6 +11,8 @@
 #include <vector>
 #include <unordered_map>
 #include <functional>
+#include <memory>
+#include <optional>
 #include "glaze/net/http_client.hpp"
 #include "glaze/net/http_server.hpp"
 #include "vdr/tools.h"
@@ -117,7 +119,9 @@ public:
 
     bool SendHello();
 
-    void ReloadEpgCacheAsync();
+    // Fordert ein Neuladen des EPG-Caches an und wartet hoechstens maxWait auf das Ergebnis.
+    // Rueckgabe: nullopt = noch nicht fertig (laeuft im Hintergrund weiter), sonst Erfolg/Fehler.
+    std::optional<bool> ReloadEpgCache(std::chrono::milliseconds maxWait);
 
 private:
     static EpgData createEpgData(const cEvent* event);
@@ -166,8 +170,24 @@ private:
     std::thread epgWorker;
     std::atomic<bool> epgWorkerRunning{false};
 
-    std::mutex cacheReloadMutex;
+    // EPG-Cache neu laden: eigener Thread mit eigenem HTTP-Client (eigener io_context),
+    // damit der Abruf asynchron laeuft und beim Beenden abgebrochen werden kann.
+    void StartCacheReloader();
+    void StopCacheReloader();
+    void CacheReloadLoop();
+    std::optional<std::map<std::string, ShortEpgData>> FetchEpgCacheAbortable();
+    static std::optional<std::map<std::string, ShortEpgData>> ParseEpgCacheResponse(
+        const std::expected<glz::response, std::error_code>& response);
+
+    static constexpr std::chrono::seconds CacheFetchTimeout{120};
+
+    std::unique_ptr<glz::http_client> cacheClient;
     std::thread cacheReloadThread;
-    std::atomic<bool> cacheReloadRunning{false};
+    std::mutex cacheReloadMutex;
+    std::condition_variable cacheReloadCv;
+    std::uint64_t cacheRequestedGen{0}; // letzte angeforderte Generation
+    std::uint64_t cacheCompletedGen{0}; // Generation, die der zuletzt beendete Abruf abdeckt
+    bool cacheLastOk{false}; // Ergebnis des zuletzt beendeten Abrufs
+    std::atomic<bool> cacheStopping{false};
     std::size_t droppedEpgEvents{0};
 };
