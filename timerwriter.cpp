@@ -1,5 +1,6 @@
 #include <vdr/tools.h>
 #include <vdr/timers.h>
+#include <vdr/menu.h>
 #include "timerwriter.h"
 #include "resthandler.h"
 
@@ -33,6 +34,10 @@ void TimerWriterThread::SendTimer() {
         sendData.data.reserve(Timers->Count());
 
         for (const cTimer* Timer = Timers->First(); Timer; Timer = Timers->Next(Timer)) {
+            // nur lokale Timer: Remote-Timer meldet der jeweilige VDR selbst
+            if (Timer->Remote() || Timer->Channel() == nullptr) {
+                continue;
+            }
             sendData.data.push_back(createTimerData(Timer));
         }
     }
@@ -56,6 +61,10 @@ void TimerWriterThread::updateMargins() {
     RestHandler::getInstance().UpdateMargins(Setup.SVDRPHostName, Setup.MarginStart, Setup.MarginStop);
 }
 
+// Hinweis: Eintraege, die sich nicht parsen lassen, werden trotzdem als erledigt gemeldet.
+// Ein fehlerhafter Eintrag wird auch beim naechsten Versuch nicht gueltig und wuerde sonst
+// alle 20 Sekunden erneut geliefert.
+
 void TimerWriterThread::updateDeletedTimers() {
     std::vector<TimerUpdateData> deletes = RestHandler::getInstance().ReadTimerUpdates(Setup.SVDRPHostName, 'D');
 
@@ -64,20 +73,27 @@ void TimerWriterThread::updateDeletedTimers() {
 
         {
             LOCK_TIMERS_WRITE;
+            Timers->SetExplicitModify();
 
             for (const auto& [f1, f2, f3] : deletes) {
-                cTimer* t = new cTimer();
+                cTimer t;
 
-                /// cTimer* t = new cTimer();
-                t->Parse(f1.c_str());
-
-                if (cTimer* tVdr = Timers->GetTimer(t)) {
+                if (!t.Parse(f1.c_str())) {
+                    esyslog("[extepg] invalid timer in delete request %d: %s", f3, f1.c_str());
+                }
+                else if (cTimer* tVdr = Timers->GetTimer(&t)) {
+                    if (tVdr->Recording()) {
+                        cRecordControls::Stop(tVdr);
+                    }
+#if APIVERSNUM >= 20502
+                    tVdr->TriggerRespawn();
+#endif
+                    isyslog("[extepg] delete timer %s", *tVdr->ToDescr());
                     Timers->Del(tVdr);
+                    Timers->SetModified();
                 }
 
                 deletedTimers.push_back(f3);
-
-                delete t;
             }
         }
 
@@ -93,12 +109,26 @@ void TimerWriterThread::updateAddedTimers() {
 
         {
             LOCK_TIMERS_WRITE;
+            Timers->SetExplicitModify();
 
             for (const auto& [f1, f2, f3] : adds) {
-                cTimer* t = new cTimer();
-                t->Parse(f1.c_str());
+                auto* t = new cTimer();
 
-                Timers->Add(t);
+                if (!t->Parse(f1.c_str())) {
+                    esyslog("[extepg] invalid timer in add request %d: %s", f3, f1.c_str());
+                    delete t;
+                }
+                else if (const cTimer* existing = Timers->GetTimer(t); existing && !existing->IsPatternTimer() && !t->IsPatternTimer()) {
+                    // z.B. wenn die letzte Bestaetigung an den Server verloren ging
+                    isyslog("[extepg] timer already exists as %s", *existing->ToDescr());
+                    delete t;
+                }
+                else {
+                    t->ClrFlags(tfRecording);
+                    Timers->Add(t);
+                    Timers->SetModified();
+                    isyslog("[extepg] added timer %s", *t->ToDescr());
+                }
 
                 addedTimers.push_back(f3);
             }
@@ -116,39 +146,61 @@ void TimerWriterThread::updateChangedTimers() {
 
         {
             LOCK_TIMERS_WRITE;
+            Timers->SetExplicitModify();
 
             for (const auto& [f1, f2, f3] : updates) {
-                cTimer* tOld = new cTimer();
-                tOld->Parse(f2.c_str());
+                cTimer tOld;
+                if (!tOld.Parse(f2.c_str())) {
+                    esyslog("[extepg] invalid old timer in update request %d: %s", f3, f2.c_str());
+                    changedTimers.push_back(f3);
+                    continue;
+                }
 
-                cTimer* tNew = new cTimer();
-                tNew->Parse(f1.c_str());
+                if (cTimer* tVdr = Timers->GetTimer(&tOld)) {
+                    // wie SVDRP MODT: Kopie parsen und als Ganzes zuweisen (inkl. Kanal und Pattern)
+                    const bool isRecording = tVdr->HasFlags(tfRecording);
+                    cTimer t = *tVdr;
 
-                if (cTimer* tVdr = Timers->GetTimer(tOld)) {
-                    // change existing timer
-                    tVdr->ClrFlags(0xffff);
-                    tVdr->SetFlags(tNew->Flags());
-                    tVdr->SetFile(tNew->File());
-                    tVdr->SetWeekDays(tNew->WeekDays());
-                    tVdr->SetDay(tNew->Day());
-                    tVdr->SetStart(tNew->Start());
-                    tVdr->SetStop(tNew->Stop());
-                    tVdr->SetPriority(tNew->Priority());
-                    tVdr->SetLifetime(tNew->Lifetime());
-                    tVdr->SetAux(tNew->Aux());
-
-                    changedTimers.emplace_back(f3);
-
-                    delete tOld;
-                    delete tNew;
+                    if (!t.Parse(f1.c_str())) {
+                        esyslog("[extepg] invalid new timer in update request %d: %s", f3, f1.c_str());
+                    }
+                    else if (isRecording && t.IsPatternTimer()) {
+                        esyslog("[extepg] timer %s is recording, update to pattern timer refused", *tVdr->ToDescr());
+                    }
+                    else {
+                        *tVdr = t;
+                        if (isRecording) {
+                            tVdr->SetFlags(tfRecording);
+                        }
+                        else {
+                            tVdr->ClrFlags(tfRecording);
+                        }
+                        Timers->SetModified();
+                        if (tVdr->IsPatternTimer()) {
+                            tVdr->SetEvent(nullptr);
+                        }
+#if APIVERSNUM >= 20502
+                        tVdr->TriggerRespawn();
+#endif
+                        isyslog("[extepg] modified timer %s", *tVdr->ToDescr());
+                    }
                 }
                 else {
                     // timer not found. Add new timer
-                    Timers->Add(tNew);
-
-                    changedTimers.push_back(f3);
-                    delete tOld;
+                    auto* tNew = new cTimer();
+                    if (!tNew->Parse(f1.c_str())) {
+                        esyslog("[extepg] invalid new timer in update request %d: %s", f3, f1.c_str());
+                        delete tNew;
+                    }
+                    else {
+                        tNew->ClrFlags(tfRecording);
+                        Timers->Add(tNew);
+                        Timers->SetModified();
+                        isyslog("[extepg] added timer %s", *tNew->ToDescr());
+                    }
                 }
+
+                changedTimers.push_back(f3);
             }
         }
 

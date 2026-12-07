@@ -88,7 +88,11 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
                 return;
             }
 
-            EpgReaderThread::getInstance().processEpgLists(list);
+            if (!EpgReaderThread::getInstance().processEpgLists(list)) {
+                // nicht angewendet, der Server muss es spaeter erneut versuchen
+                res.status(503).body("EPG update in progress");
+                return;
+            }
 
             /*
             printf("NewXml: %ld\n", list.epg_new_xmltv.size());
@@ -211,19 +215,44 @@ void RestHandler::SendCollectedEpg(const std::map<std::string, std::vector<unsig
 }
 
 void RestHandler::DropOutdated(const char* ChannelId, time_t SegmentStart, time_t SegmentEnd, uchar TableId, uchar Version) {
+    // Wird von VDR mit gehaltener Schedules-Schreibsperre aufgerufen: kein HTTP hier, nur einreihen.
+    // Der EPG-Worker sendet die Anfrage spaeter.
+    auto key = std::format("{}.{}.{}", ChannelId, SegmentStart, TableId);
+    {
+        std::scoped_lock lock(epgQueueMutex);
+        if (auto pending = dropPending.find(key); pending != dropPending.end()) {
+            // gleiches Segment noch nicht gesendet: nur aktualisieren
+            pending->second.segmentEnd = SegmentEnd;
+            pending->second.version = Version;
+            return;
+        }
+        if (dropQueue.size() >= MaxDropQueueSize) {
+            dropPending.erase(dropQueue.front());
+            dropQueue.pop_front();
+        }
+        dropPending.emplace(key, PendingDrop{key, ChannelId, SegmentStart, SegmentEnd, TableId, Version});
+        dropQueue.push_back(std::move(key));
+    }
+    epgQueueCv.notify_one();
+}
+
+bool RestHandler::SendDropOutdated(const PendingDrop& drop) {
     auto cmdUrl = std::format("{}/extepg/dropoutdated?channelid={}&segmentstart={}&segmentend={}&tableid={}&version={}",
-                              url, ChannelId, SegmentStart, SegmentEnd, TableId, Version);
+                              url, drop.channelId, drop.segmentStart, drop.segmentEnd, drop.tableId, drop.version);
 
     auto response = client.get(cmdUrl);
 
     if (!response) {
         LogNetworkError("/extepg/dropoutdated");
-        return;
+        return false;
     }
 
     if (response->status_code >= 400) {
         esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/dropoutdated");
     }
+
+    // HTTP-Fehler werden nicht wiederholt, nur Netzwerkfehler
+    return true;
 }
 
 bool RestHandler::TimerUpdate(const std::string& timerUpdate) {
@@ -352,7 +381,17 @@ static std::string GetLocalTimezoneName() {
         }
     }
 
-    return std::string(std::chrono::current_zone()->name());
+    // current_zone() wirft, wenn keine tzdata vorhanden ist (z.B. /etc/localtime als Kopie ohne zoneinfo)
+    try {
+        return std::string(std::chrono::current_zone()->name());
+    } catch (const std::exception& e) {
+        static std::atomic<bool> logged{false};
+        if (!logged.exchange(true)) {
+            esyslog("[extepg] unable to determine local timezone (%s), using UTC", e.what());
+        }
+    }
+
+    return "UTC";
 }
 
 bool RestHandler::SendHello() {
@@ -455,16 +494,17 @@ void RestHandler::HandleEvent(const cEvent* event) {
     auto endTime = event->EndTime();
     {
         std::scoped_lock lock(epgQueueMutex);
-        if (auto sent = epgSent.find(key); sent != epgSent.end() && sent->second.hash == hash) {
-            // unverändert, bereits erfolgreich gesendet
-            return;
-        }
         auto pending = epgPending.find(key);
         if (pending != epgPending.end()) {
-            // Gleiches Event noch in der Queue: nur den Inhalt aktualisieren, kein neuer Queue-Eintrag
+            // Gleiches Event noch in der Queue: nur den Inhalt aktualisieren, kein neuer Queue-Eintrag.
+            // Muss vor der epgSent-Pruefung stehen, sonst bleibt ein veralteter Stand in der Queue.
             pending->second.json = std::move(json);
             pending->second.hash = hash;
             pending->second.endTime = endTime;
+            return;
+        }
+        if (auto sent = epgSent.find(key); sent != epgSent.end() && sent->second.hash == hash) {
+            // unverändert, bereits erfolgreich gesendet
             return;
         }
         if (epgQueue.size() >= MaxEpgQueueSize) {
@@ -504,7 +544,7 @@ void RestHandler::EpgWorkerLoop() {
         {
             std::unique_lock lock(epgQueueMutex);
             epgQueueCv.wait_for(lock, std::chrono::seconds(1), [this] {
-                return !epgQueue.empty() || !epgWorkerRunning;
+                return !epgQueue.empty() || !dropQueue.empty() || !epgWorkerRunning;
             });
             if (!epgWorkerRunning) {
                 break;
@@ -530,6 +570,7 @@ void RestHandler::EpgWorkerLoop() {
             perChannel[pending.channelId].push_back(&pending);
         }
 
+        bool sendFailed = false;
         for (auto channelIt = perChannel.begin(); channelIt != perChannel.end(); ++channelIt) {
             const auto& [channelId, items] = *channelIt;
             // Serialisierte Listen "[...]" ohne äußere Klammern aneinanderhängen
@@ -560,12 +601,49 @@ void RestHandler::EpgWorkerLoop() {
                 std::deque<std::string> requeue;
                 for (auto it = channelIt; it != perChannel.end(); ++it) {
                     for (const auto* item : it->second) {
-                        epgPending.try_emplace(item->key, *item);
-                        requeue.push_back(item->key);
+                        // Ist inzwischen eine neuere Version eingereiht, steht deren Key bereits in der Queue
+                        if (epgPending.try_emplace(item->key, *item).second) {
+                            requeue.push_back(item->key);
+                        }
                     }
                 }
                 epgQueue.insert(epgQueue.begin(), requeue.begin(), requeue.end());
+                sendFailed = true;
                 break;
+            }
+        }
+
+        // DropOutdated erst nach den EPG-Daten senden, damit die Reihenfolge ungefaehr erhalten bleibt
+        if (!sendFailed) {
+            std::vector<PendingDrop> drops;
+            {
+                std::scoped_lock lock(epgQueueMutex);
+                drops.reserve(dropQueue.size());
+                for (const auto& key : dropQueue) {
+                    auto node = dropPending.extract(key);
+                    if (!node.empty()) {
+                        drops.push_back(std::move(node.mapped()));
+                    }
+                }
+                dropQueue.clear();
+            }
+
+            for (std::size_t i = 0; i < drops.size(); ++i) {
+                if (!epgWorkerRunning) {
+                    break;
+                }
+                if (!SendDropOutdated(drops[i])) {
+                    backoff = backoff.count() == 0 ? std::chrono::seconds{1} : std::min(backoff * 2, maxBackoff);
+                    std::scoped_lock lock(epgQueueMutex);
+                    std::deque<std::string> requeue;
+                    for (std::size_t j = i; j < drops.size(); ++j) {
+                        if (dropPending.try_emplace(drops[j].key, drops[j]).second) {
+                            requeue.push_back(drops[j].key);
+                        }
+                    }
+                    dropQueue.insert(dropQueue.begin(), requeue.begin(), requeue.end());
+                    break;
+                }
             }
         }
 

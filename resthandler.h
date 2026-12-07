@@ -4,6 +4,7 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <shared_mutex>
 #include <thread>
 #include <atomic>
 #include <map>
@@ -127,6 +128,7 @@ private:
 
     static constexpr std::size_t MaxEpgQueueSize = 2000;
     static constexpr std::size_t EpgBatchSize = 500;
+    static constexpr std::size_t MaxDropQueueSize = 2000;
 
     struct PendingEpg {
         std::string key;
@@ -136,6 +138,17 @@ private:
         time_t endTime{0};
     };
 
+    struct PendingDrop {
+        std::string key;
+        std::string channelId;
+        time_t segmentStart{0};
+        time_t segmentEnd{0};
+        uchar tableId{0};
+        uchar version{0};
+    };
+
+    bool SendDropOutdated(const PendingDrop& drop);
+
     struct SentEpg {
         std::size_t hash{0};
         time_t endTime{0};
@@ -143,6 +156,8 @@ private:
 
     std::deque<std::string> epgQueue; // keys (channelId.eventId) in insertion order
     std::unordered_map<std::string, PendingEpg> epgPending; // key -> pending event
+    std::deque<std::string> dropQueue; // keys (channelId.segmentStart.tableId) in insertion order
+    std::unordered_map<std::string, PendingDrop> dropPending; // key -> latest drop request
     std::unordered_map<std::string, SentEpg> epgSent; // key -> hash and end time of last successfully sent JSON
     std::mutex epgQueueMutex;
     std::condition_variable epgQueueCv;

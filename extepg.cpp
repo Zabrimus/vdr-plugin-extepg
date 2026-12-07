@@ -139,6 +139,10 @@ void cPluginExtEpg::Stop() {
         TimerWriterThread::getInstance().Stop();
     }
 
+    if (!sendChannels && !sendEpg && !sendTimer) {
+        HelloThread::getInstance().Stop();
+    }
+
     RestHandler::getInstance().Stop();
 }
 

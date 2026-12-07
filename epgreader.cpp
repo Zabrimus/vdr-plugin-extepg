@@ -58,16 +58,15 @@ void EpgReaderThread::Action() {
     }
 }
 
-void EpgReaderThread::processEpgLists(const EpgUpdateLists& list) {
+bool EpgReaderThread::processEpgLists(const EpgUpdateLists& list) {
     int count = 0;
 
-    if (updateInProgress) {
-        // multiple calls shall not happen
-        esyslog("Error: Multiple calls to processEpgLists detected. This should not happen.\n");
-        return;
+    bool expected = false;
+    if (!updateInProgress.compare_exchange_strong(expected, true)) {
+        // collectSchedules or another update is running, the caller has to retry later
+        esyslog("[extepg] EPG update rejected, another EPG operation is in progress");
+        return false;
     }
-
-    updateInProgress = true;
 
     auto start = std::chrono::high_resolution_clock::now();
 
@@ -104,8 +103,11 @@ void EpgReaderThread::processEpgLists(const EpgUpdateLists& list) {
             const auto schedules = const_cast<cSchedule*>(Schedules->GetSchedule(tChannelID::FromString(epg_new_xmltv.first.c_str())));
             if (schedules != nullptr) {
                 for (auto& epg_entry : epg_new_xmltv.second) {
-                    schedules->AddEvent(createEvent(epg_entry, epg_entry.xmltv_event_id));
-                    count++;
+                    // bei wiederholtem Update nicht doppelt anlegen
+                    if (schedules->GetEventById(epg_entry.xmltv_event_id) == nullptr) {
+                        schedules->AddEvent(createEvent(epg_entry, epg_entry.xmltv_event_id));
+                        count++;
+                    }
                 }
 
                 if (count > 0) {
@@ -164,7 +166,9 @@ void EpgReaderThread::processEpgLists(const EpgUpdateLists& list) {
     auto stop = std::chrono::high_resolution_clock::now();
     auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(stop - start);
 
-    dsyslog("[extepg] Update epg took %ld ms.", duration.count());
+    dsyslog("[extepg] Update epg took %lld ms.", static_cast<long long>(duration.count()));
+
+    return true;
 }
 
 cEvent* EpgReaderThread::createEvent(const Epg_Data& epgData, u_int32_t eventId) {

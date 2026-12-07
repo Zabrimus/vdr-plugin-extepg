@@ -32,5 +32,5 @@ protected:
 
 public:
     bool IsRunning() { return Running(); }
-    void processEpgLists(const EpgUpdateLists& list);;
+    bool processEpgLists(const EpgUpdateLists& list);
 };

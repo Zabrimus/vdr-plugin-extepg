@@ -16,6 +16,7 @@ bool ExtEpgHandler::HandleEvent(cEvent* Event) {
     std::string key = "";
     key.append(Event->ChannelID().ToString()).append(".").append(std::to_string(Event->EventID()));
 
+    std::shared_lock lock(allEpgDataMutex);
     auto dbEpg = allEpgData.find(key);
     if (dbEpg != allEpgData.end()) {
         const auto& epg = dbEpg->second;
