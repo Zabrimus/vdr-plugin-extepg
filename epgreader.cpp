@@ -43,12 +43,13 @@ void EpgReaderThread::Action() {
     int iterations = intervalMs / 50;
 
     while (Running()) {
+        if (!RestHandler::getInstance().HelloSucceeded()) {
+            cCondWait::SleepMs(1000);
+            continue;
+        }
+
         bool expected = false;
         if (updateInProgress.compare_exchange_strong(expected, true)) {
-            // Das Flag schuetzt nur das Einsammeln (processEpgLists gibt die Schedules-Sperre
-            // zwischen den Kanaelen frei). Vor dem Senden freigeben: Der Server antwortet sofort
-            // und schickt sein /triggerpost epgupdate evtl. noch, bevor dieser HTTP-Aufruf
-            // zurueckkehrt. Mit gesetztem Flag wuerde das Update dann mit 503 abgelehnt.
             auto events = collectSchedules();
             updateInProgress = false;
 
@@ -66,7 +67,6 @@ void EpgReaderThread::Action() {
 bool EpgReaderThread::processEpgLists(const EpgUpdateLists& list) {
     bool expected = false;
     if (!updateInProgress.compare_exchange_strong(expected, true)) {
-        // collectSchedules or another update is running, the caller has to retry later
         esyslog("[extepg] EPG update rejected, another EPG operation is in progress");
         return false;
     }
@@ -137,7 +137,6 @@ bool EpgReaderThread::processEpgLists(const EpgUpdateLists& list) {
             }
 
             if (changed) {
-                // DelEvent haelt die Sortierung, markiert den Schedule aber nicht als geaendert
                 schedules->SetModified();
             }
         }
@@ -159,7 +158,6 @@ bool EpgReaderThread::processEpgLists(const EpgUpdateLists& list) {
             }
 
             if (changed) {
-                // DelEvent haelt die Sortierung, markiert den Schedule aber nicht als geaendert
                 schedules->SetModified();
             }
         }

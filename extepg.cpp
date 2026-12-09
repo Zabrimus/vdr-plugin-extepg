@@ -86,7 +86,7 @@ bool cPluginExtEpg::ProcessArgs(int argc, char* argv[]) {
         return false;
     }
 
-    // Port pruefen: atoi wuerde bei ungueltigen Werten 0 liefern und an einen zufaelligen Port binden
+    // check the port number
     int portNumber = 0;
     const auto [ptr, ec] = std::from_chars(port.data(), port.data() + port.size(), portNumber);
     if (ec != std::errc() || ptr != port.data() + port.size() || portNumber < 1 || portNumber > 65535) {
@@ -132,8 +132,7 @@ bool cPluginExtEpg::Start() {
         TimerWriterThread::getInstance().Start();
     }
 
-    if (!sendChannels && !sendEpg && !sendTimer) {
-        // we need to start a discrete hello thread
+    if (!sendChannels && !sendTimer) {
         HelloThread::getInstance().Start();
     }
 
@@ -154,7 +153,7 @@ void cPluginExtEpg::Stop() {
         TimerWriterThread::getInstance().Stop();
     }
 
-    if (!sendChannels && !sendEpg && !sendTimer) {
+    if (!sendChannels && !sendTimer) {
         HelloThread::getInstance().Stop();
     }
 

@@ -119,6 +119,9 @@ public:
 
     bool SendHello();
 
+    // true, sobald sich dieser VDR einmal erfolgreich per /hello beim Server angemeldet hat
+    bool HelloSucceeded() const { return helloSucceeded; }
+
     // Fordert ein Neuladen des EPG-Caches an und wartet hoechstens maxWait auf das Ergebnis.
     // Rueckgabe: nullopt = noch nicht fertig (laeuft im Hintergrund weiter), sonst Erfolg/Fehler.
     std::optional<bool> ReloadEpgCache(std::chrono::milliseconds maxWait);
@@ -169,9 +172,8 @@ private:
     std::condition_variable epgQueueCv;
     std::thread epgWorker;
     std::atomic<bool> epgWorkerRunning{false};
+    std::atomic<bool> helloSucceeded{false};
 
-    // EPG-Cache neu laden: eigener Thread mit eigenem HTTP-Client (eigener io_context),
-    // damit der Abruf asynchron laeuft und beim Beenden abgebrochen werden kann.
     void StartCacheReloader();
     void StopCacheReloader();
     void CacheReloadLoop();

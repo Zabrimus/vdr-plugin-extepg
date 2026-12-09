@@ -14,8 +14,7 @@
 std::shared_mutex allEpgDataMutex;
 std::map<std::string, ShortEpgData> allEpgData;
 
-// Netzwerkfehler pro Endpunkt hoechstens alle 5 Minuten melden, dazwischen nur zaehlen
-void LogNetworkError(const char* endpoint) {
+static bool ShouldLog(const std::string& key, std::size_t& suppressed) {
     struct ErrorState {
         std::chrono::steady_clock::time_point last{};
         std::size_t suppressed{0};
@@ -26,21 +25,44 @@ void LogNetworkError(const char* endpoint) {
 
     std::scoped_lock lock(stateMutex);
     auto now = std::chrono::steady_clock::now();
-    auto& state = states[endpoint];
+    auto& state = states[key];
     if (state.last == std::chrono::steady_clock::time_point{} || now - state.last >= interval) {
-        if (state.suppressed > 0) {
-            esyslog("[extepg] Network error: %s (%zu further messages suppressed)", endpoint, state.suppressed);
-        } else {
-            esyslog("[extepg] Network error: %s", endpoint);
-        }
+        suppressed = state.suppressed;
         state.last = now;
         state.suppressed = 0;
+        return true;
+    }
+
+    ++state.suppressed;
+    return false;
+}
+
+void LogNetworkError(const char* endpoint) {
+    std::size_t suppressed = 0;
+    if (!ShouldLog(std::string("net:") + endpoint, suppressed)) {
+        return;
+    }
+
+    if (suppressed > 0) {
+        esyslog("[extepg] Network error: %s (%zu further messages suppressed)", endpoint, suppressed);
     } else {
-        ++state.suppressed;
+        esyslog("[extepg] Network error: %s", endpoint);
     }
 }
 
-// Wert fuer einen Query-Parameter kodieren
+static void LogServerError(const char* endpoint, int status) {
+    std::size_t suppressed = 0;
+    if (!ShouldLog(std::format("http:{}:{}", endpoint, status), suppressed)) {
+        return;
+    }
+
+    if (suppressed > 0) {
+        esyslog("[extepg] Server Error: %d: %s (%zu further messages suppressed)", status, endpoint, suppressed);
+    } else {
+        esyslog("[extepg] Server Error: %d: %s", status, endpoint);
+    }
+}
+
 static std::string Enc(std::string_view value) {
     return glz::url_encode(value);
 }
@@ -64,10 +86,6 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
                    }
 
                    if (name == "epgcache") {
-                       // Der Abruf laeuft im Reload-Thread. Hier wird nur begrenzt gewartet: Ist er
-                       // rechtzeitig fertig, gilt wie frueher 200 = Cache ersetzt. Sonst 202, damit sich
-                       // der Handler nicht mit einem Server verklemmt, der auf diese Antwort wartet.
-                       // Unter 5 s bleiben: so lange wartet der TriggerClient des extepg-Servers.
                        const auto result = getInstance().ReloadEpgCache(std::chrono::seconds(4));
                        if (!result.has_value()) {
                            res.status(202);
@@ -94,7 +112,7 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
         if (name == "epgupdate") {
             EpgUpdateLists list;
 
-            if (auto ec = glz::read_json(list, req.body)) {
+            if (auto ec = glz::read<read_opts{}>(list, req.body)) {
                 esyslog("[extepg] glaze error in trigger epg update: %s\n", glz::format_error(ec, req.body).c_str());
 
                 res.status(400).body("Invalid JSON");
@@ -122,12 +140,9 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
 
     StartCacheReloader();
 
-    // Port wurde in ProcessArgs geprueft (1..65535)
     const auto portNumber = static_cast<uint16_t>(std::atoi(this->port.c_str()));
     server.bind(portNumber);
 
-    // glaze meldet einen Bind-Fehler nur ueber den error_handler (stderr) und start()
-    // kehrt dann stillschweigend zurueck. Deshalb selbst pruefen, ob der Server gebunden ist.
     asio::error_code bindEc;
     server.port(bindEc);
     if (bindEc) {
@@ -135,7 +150,6 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
                 "/trigger and /triggerpost are not available, EPG updates from the server will not be received",
                 static_cast<unsigned>(portNumber));
     } else {
-        // Laufzeitfehler des Servers (z.B. abgebrochene Verbindungen) ins VDR-Log statt nach stderr, gedrosselt
         server.on_error([](std::error_code ec, std::source_location) {
             LogNetworkError(std::format("local HTTP server: {}", ec.message()).c_str());
         });
@@ -152,7 +166,6 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
 void RestHandler::Stop() {
     StopEpgWorker();
 
-    // vor server.stop(): weckt einen /trigger-Handler, der noch auf das Neuladen wartet
     StopCacheReloader();
 
     server.stop();
@@ -171,12 +184,10 @@ void RestHandler::StopCacheReloader() {
     }
     cacheReloadCv.notify_all();
 
-    // Der Thread bricht einen laufenden Abruf nach spaetestens ~100 ms ab
     if (cacheReloadThread.joinable()) {
         cacheReloadThread.join();
     }
 
-    // stoppt den io_context des Clients, ein noch offener Abruf wird verworfen
     cacheClient.reset();
 }
 
@@ -186,8 +197,6 @@ std::optional<bool> RestHandler::ReloadEpgCache(std::chrono::milliseconds maxWai
         return std::nullopt;
     }
 
-    // Diese Anforderung gilt erst als erledigt, wenn ein Abruf fertig ist, der nach ihr begonnen hat.
-    // Kommt sie waehrend eines laufenden Abrufs, folgt deshalb ein weiterer Abruf.
     const auto gen = ++cacheRequestedGen;
     cacheReloadCv.notify_all();
 
@@ -211,7 +220,6 @@ void RestHandler::CacheReloadLoop() {
             break;
         }
 
-        // alle bis jetzt angeforderten Generationen werden von diesem Abruf abgedeckt
         const auto target = cacheRequestedGen;
         lock.unlock();
 
@@ -241,7 +249,6 @@ std::optional<std::map<std::string, ShortEpgData>> RestHandler::FetchEpgCacheAbo
     const auto deadline = std::chrono::steady_clock::now() + CacheFetchTimeout;
     while (future.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready) {
         if (cacheStopping) {
-            // Beenden: nicht weiter warten, der Abruf wird mit dem Client verworfen
             return std::nullopt;
         }
         if (std::chrono::steady_clock::now() >= deadline) {
@@ -266,7 +273,7 @@ std::optional<std::map<std::string, ShortEpgData>> RestHandler::ParseEpgCacheRes
     }
 
     if (response->status_code >= 400) {
-        esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/getepgcache");
+        LogServerError("/extepg/getepgcache", response->status_code);
         return std::nullopt;
     }
 
@@ -297,7 +304,7 @@ bool RestHandler::AddEpgData(const char* channelId, const std::string& data) {
     }
 
     if (response->status_code >= 400) {
-        esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/insertvdrepg");
+        LogServerError("/extepg/insertvdrepg", response->status_code);
         return false;
     }
 
@@ -317,7 +324,7 @@ bool RestHandler::AddVdrChannel(const std::string& data) {
     }
 
     if (response->status_code >= 400) {
-        esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/insertvdrchannel");
+        LogServerError("/extepg/insertvdrchannel", response->status_code);
         return false;
     }
 
@@ -349,18 +356,15 @@ void RestHandler::SendCollectedEpg(const std::map<std::string, std::vector<unsig
     }
 
     if (response->status_code >= 400) {
-        esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/collectedepg");
+        LogServerError("/extepg/collectedepg", response->status_code);
     }
 }
 
 void RestHandler::DropOutdated(const char* ChannelId, time_t SegmentStart, time_t SegmentEnd, uchar TableId, uchar Version) {
-    // Wird von VDR mit gehaltener Schedules-Schreibsperre aufgerufen: kein HTTP hier, nur einreihen.
-    // Der EPG-Worker sendet die Anfrage spaeter.
     auto key = std::format("{}.{}.{}", ChannelId, SegmentStart, TableId);
     {
         std::scoped_lock lock(epgQueueMutex);
         if (auto pending = dropPending.find(key); pending != dropPending.end()) {
-            // gleiches Segment noch nicht gesendet: nur aktualisieren
             pending->second.segmentEnd = SegmentEnd;
             pending->second.version = Version;
             return;
@@ -387,10 +391,9 @@ bool RestHandler::SendDropOutdated(const PendingDrop& drop) {
     }
 
     if (response->status_code >= 400) {
-        esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/dropoutdated");
+        LogServerError("/extepg/dropoutdated", response->status_code);
     }
 
-    // HTTP-Fehler werden nicht wiederholt, nur Netzwerkfehler
     return true;
 }
 
@@ -412,7 +415,7 @@ bool RestHandler::TimerUpdate(const std::string& timerUpdate) {
     }
 
     if (response->status_code >= 400) {
-        esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/timerupdate");
+        LogServerError("/extepg/timerupdate", response->status_code);
         return false;
     }
 
@@ -429,7 +432,7 @@ std::vector<TimerUpdateData> RestHandler::ReadTimerUpdates(char* vdr, char type)
     }
 
     if (response->status_code >= 400) {
-        esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/gettimerupdates");
+        LogServerError("/extepg/gettimerupdates", response->status_code);
         return {};
     }
 
@@ -467,7 +470,7 @@ void RestHandler::FinishTimerUpdates(const std::string& vdr, const std::string& 
     }
 
     if (response->status_code >= 400) {
-        esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/marktimerupdate");
+        LogServerError("/extepg/marktimerupdate", response->status_code);
     }
 }
 
@@ -493,7 +496,7 @@ void RestHandler::UpdateMargins(char* vdr, int margin_start, int margin_stop) {
     }
 
     if (response->status_code >= 400) {
-        esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/updatemargins");
+        LogServerError("/extepg/updatemargins", response->status_code);
         return;
     }
 
@@ -502,9 +505,6 @@ void RestHandler::UpdateMargins(char* vdr, int margin_start, int margin_stop) {
     savedStop = margin_stop;
 }
 
-// Ermittelt den IANA-Zonennamen:
-// Erst /etc/localtime vollstaendig aufgeloest,
-// dann zuletzt current_zone() (das bei Zwischen-Symlinks wie /var/run/localtime auf Etc/UTC faellt)
 static std::string GetLocalTimezoneName() {
     constexpr std::string_view zoneinfo = "zoneinfo/";
 
@@ -514,13 +514,20 @@ static std::string GetLocalTimezoneName() {
         auto path = target.generic_string();
         if (auto pos = path.rfind(zoneinfo); pos != std::string::npos) {
             auto name = path.substr(pos + zoneinfo.size());
+
+            for (std::string_view prefix : {"posix/", "right/"}) {
+                if (name.starts_with(prefix)) {
+                    name.erase(0, prefix.size());
+                    break;
+                }
+            }
+
             if (!name.empty()) {
                 return name;
             }
         }
     }
 
-    // current_zone() wirft, wenn keine tzdata vorhanden ist (z.B. /etc/localtime als Kopie ohne zoneinfo)
     try {
         return std::string(std::chrono::current_zone()->name());
     } catch (const std::exception& e) {
@@ -539,7 +546,10 @@ bool RestHandler::SendHello() {
     };
 
     if (strlen(Setup.SVDRPHostName) == 0) {
-        esyslog("[extepg] SVDRPHostName is not configured. Not all functionality of extepg is available");
+        std::size_t suppressed = 0;
+        if (ShouldLog("hello:nohostname", suppressed)) {
+            esyslog("[extepg] SVDRPHostName is not configured. Not all functionality of extepg is available");
+        }
         return false;
     }
 
@@ -556,11 +566,22 @@ bool RestHandler::SendHello() {
         return false;
     }
 
-    if (response->status_code >= 400) {
-        esyslog("[extepg] Server Error: %d: %s", response->status_code, "/extepg/hello");
+    if (response->status_code == 400) {
+        std::size_t suppressed = 0;
+        if (ShouldLog("hello:400", suppressed)) {
+            esyslog("[extepg] server rejected hello (HTTP 400). Check the parameters: machineName='%s', "
+                    "localServerHost='%s' (only A-Z, a-z, 0-9, '.' and '-'), localServerPort='%s', timezone='%s'",
+                    Setup.SVDRPHostName, host.c_str(), port.c_str(), localTimezone.c_str());
+        }
         return false;
     }
 
+    if (response->status_code >= 400) {
+        LogServerError("/extepg/hello", response->status_code);
+        return false;
+    }
+
+    helloSucceeded = true;
     return true;
 }
 
@@ -635,15 +656,12 @@ void RestHandler::HandleEvent(const cEvent* event) {
         std::scoped_lock lock(epgQueueMutex);
         auto pending = epgPending.find(key);
         if (pending != epgPending.end()) {
-            // Gleiches Event noch in der Queue: nur den Inhalt aktualisieren, kein neuer Queue-Eintrag.
-            // Muss vor der epgSent-Pruefung stehen, sonst bleibt ein veralteter Stand in der Queue.
             pending->second.json = std::move(json);
             pending->second.hash = hash;
             pending->second.endTime = endTime;
             return;
         }
         if (auto sent = epgSent.find(key); sent != epgSent.end() && sent->second.hash == hash) {
-            // unverändert, bereits erfolgreich gesendet
             return;
         }
         if (epgQueue.size() >= MaxEpgQueueSize) {
@@ -698,8 +716,7 @@ void RestHandler::EpgWorkerLoop() {
             epgQueue.erase(epgQueue.begin(), epgQueue.begin() + n);
             queueSize = epgQueue.size();
         }
-        // HTTP ohne Sperre, damit HandleEvent nicht blockiert wird
-        // Events pro Kanal zu einem Batch-Request bündeln, der Endpunkt nimmt eine JSON-Liste entgegen
+
         std::map<std::string, std::vector<const PendingEpg*>> perChannel;
         for (const auto& pending : batch) {
             if (pending.json.size() < 2) {
@@ -712,7 +729,6 @@ void RestHandler::EpgWorkerLoop() {
         bool sendFailed = false;
         for (auto channelIt = perChannel.begin(); channelIt != perChannel.end(); ++channelIt) {
             const auto& [channelId, items] = *channelIt;
-            // Serialisierte Listen "[...]" ohne äußere Klammern aneinanderhängen
             std::string body = "[";
             for (std::size_t i = 0; i < items.size(); ++i) {
                 if (i > 0) {
@@ -752,7 +768,6 @@ void RestHandler::EpgWorkerLoop() {
             }
         }
 
-        // DropOutdated erst nach den EPG-Daten senden, damit die Reihenfolge ungefaehr erhalten bleibt
         if (!sendFailed) {
             std::vector<PendingDrop> drops;
             {
@@ -787,7 +802,6 @@ void RestHandler::EpgWorkerLoop() {
         }
 
         {
-            // abgelaufene Events aus epgSent entfernen, sonst wächst die Map unbegrenzt
             auto now = time(nullptr);
             std::scoped_lock lock(epgQueueMutex);
             std::erase_if(epgSent, [now](const auto& entry) { return entry.second.endTime < now; });

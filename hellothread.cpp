@@ -24,12 +24,11 @@ void HelloThread::Stop() {
 }
 
 void HelloThread::Action() {
-    int intervalMs = 10 * 60 * 1000;
-    int iterations = intervalMs / 50;
-
     while (Running()) {
         // register always at first this VDR
-        RestHandler::getInstance().SendHello();
+        const bool ok = RestHandler::getInstance().SendHello();
+        const int intervalMs = ok ? 10 * 60 * 1000 : 30 * 1000;
+        const int iterations = intervalMs / 50;
 
         // wait for the next timer loop
         int counter = 0;

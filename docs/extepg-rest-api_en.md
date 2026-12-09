@@ -126,11 +126,13 @@ curl -X POST "http://vdr.local:8090/triggerpost?name=epgupdate" \
 
 #### Outgoing endpoints (plugin sends)
 
-All calls use `Content-Type: text/plain` or JSON in the body, unless stated otherwise. On network errors the message is written at most once every 5 minutes per endpoint. For HTTP status 400 or higher the plugin reports `Server Error: <code>: <endpoint>`.
+All calls use `Content-Type: text/plain` or JSON in the body, unless stated otherwise. On network errors the message is written at most once every 5 minutes per endpoint. For HTTP status 400 or higher the plugin reports `Server Error: <code>: <endpoint>`, also at most once every 5 minutes per endpoint and status.
 
 ##### GET `/extepg/hello`
 
-Registers the VDR with the server at startup. Only called if `Setup.SVDRPHostName` is set.
+Registers the VDR with the server, then every 10 minutes (channel or hello thread) or every 20 seconds (timer thread). If registration fails, it is retried after 30 seconds. Only called if `Setup.SVDRPHostName` is set. The EPG thread (`--epg`) only sends `collectedepg` after the first successful registration.
+
+`tz` is the IANA name of the local time zone (e.g. `Europe/Berlin`), determined from `/etc/localtime`; the prefixes `posix/` and `right/` are removed. If the server answers 400, the plugin logs the values it sent.
 
 Query: `machineName`, `host`, `port`, `tz`
 

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <vdr/tools.h>
 #include <vdr/timers.h>
 #include <vdr/menu.h>
@@ -60,10 +61,6 @@ void TimerWriterThread::SendTimer() {
 void TimerWriterThread::updateMargins() {
     RestHandler::getInstance().UpdateMargins(Setup.SVDRPHostName, Setup.MarginStart, Setup.MarginStop);
 }
-
-// Hinweis: Eintraege, die sich nicht parsen lassen, werden trotzdem als erledigt gemeldet.
-// Ein fehlerhafter Eintrag wird auch beim naechsten Versuch nicht gueltig und wuerde sonst
-// alle 20 Sekunden erneut geliefert.
 
 void TimerWriterThread::updateDeletedTimers() {
     std::vector<TimerUpdateData> deletes = RestHandler::getInstance().ReadTimerUpdates(Setup.SVDRPHostName, 'D');
@@ -267,7 +264,9 @@ TimerDataType TimerWriterThread::createTimerData(const cTimer* Timer) {
     data.priority = Timer->Priority();
     data.lifetime = Timer->Lifetime();
     data.file = Timer->File();
+    std::ranges::replace(data.file, ':', '|');
     data.pattern = Timer->Pattern();
+    std::ranges::replace(data.pattern, ':', '|');
     data.aux = Timer->Aux() != nullptr ? Timer->Aux() : "";
 
     data.text = Timer->ToText(true);

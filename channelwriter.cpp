@@ -61,15 +61,17 @@ void ChannelWriterThread::SendChannels() {
 }
 
 void ChannelWriterThread::Action() {
-    int intervalMs = 10 * 60 * 1000;
-    int iterations = intervalMs / 50;
-
     while (Running()) {
         // register always at first this VDR
-        if (RestHandler::getInstance().SendHello()) {
+        const bool ok = RestHandler::getInstance().SendHello();
+        if (ok) {
             // only send everything else if hello was successful
             SendChannels();
         }
+
+        // nach einem Fehlschlag frueher wiederholen, der EPG-Thread wartet auf das erste erfolgreiche Hello
+        const int intervalMs = ok ? 10 * 60 * 1000 : 30 * 1000;
+        const int iterations = intervalMs / 50;
 
         // wait for the next timer loop
         int counter = 0;
