@@ -28,6 +28,7 @@ void TimerWriterThread::Stop() {
 
 void TimerWriterThread::SendTimer() {
     static unsigned long lastHash = 0;
+    static std::chrono::steady_clock::time_point lastSent{};
     struct SendTimerData sendData;
 
     {
@@ -46,14 +47,15 @@ void TimerWriterThread::SendTimer() {
     sendData.type = "upd";
     sendData.vdr = Setup.SVDRPHostName;
 
-    // send only, if something has been changed.
     const std::string json = serializeTimerData(sendData);
 
     const unsigned long newHash = static_cast<unsigned long>(std::hash<std::string>()(json));
 
-    if (newHash != lastHash) {
+    const auto now = std::chrono::steady_clock::now();
+    if (newHash != lastHash || now - lastSent >= RestHandler::FullResendInterval) {
         if (RestHandler::getInstance().TimerUpdate(json)) {
             lastHash = newHash;
+            lastSent = now;
         }
     }
 }
@@ -183,11 +185,6 @@ void TimerWriterThread::updateChangedTimers() {
                     }
                 }
                 else {
-                    // Veralteter Auftrag: den Timer gibt es im VDR in diesem Stand nicht mehr (inzwischen im VDR
-                    // geloescht, fertig aufgenommen oder direkt am VDR geaendert). Nicht neu anlegen, der VDR ist
-                    // fuer seine Timer massgeblich. Nur quittieren: der Server setzt den Timer auf V und entfernt
-                    // ihn beim naechsten Abgleich, weil der VDR ihn nicht mehr meldet (bzw. uebernimmt den
-                    // geaenderten Stand des VDR).
                     isyslog("[extepg] timer of update request %d no longer exists as %s, update ignored",
                             f3, f2.c_str());
                 }

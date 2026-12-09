@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -119,11 +120,10 @@ public:
 
     bool SendHello();
 
-    // true, sobald sich dieser VDR einmal erfolgreich per /hello beim Server angemeldet hat
+    static constexpr std::chrono::minutes FullResendInterval{10};
+
     bool HelloSucceeded() const { return helloSucceeded; }
 
-    // Fordert ein Neuladen des EPG-Caches an und wartet hoechstens maxWait auf das Ergebnis.
-    // Rueckgabe: nullopt = noch nicht fertig (laeuft im Hintergrund weiter), sonst Erfolg/Fehler.
     std::optional<bool> ReloadEpgCache(std::chrono::milliseconds maxWait);
 
 private:

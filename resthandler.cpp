@@ -478,10 +478,12 @@ void RestHandler::UpdateMargins(char* vdr, int margin_start, int margin_stop) {
     static std::mutex marginMutex;
     static int savedStart = -1;
     static int savedStop = -1;
+    static std::chrono::steady_clock::time_point savedAt{};
 
     {
         std::scoped_lock lock(marginMutex);
-        if (savedStart == margin_start && savedStop == margin_stop) {
+        if (savedStart == margin_start && savedStop == margin_stop
+            && std::chrono::steady_clock::now() - savedAt < FullResendInterval) {
             return;
         }
     }
@@ -503,6 +505,7 @@ void RestHandler::UpdateMargins(char* vdr, int margin_start, int margin_stop) {
     std::scoped_lock lock(marginMutex);
     savedStart = margin_start;
     savedStop = margin_stop;
+    savedAt = std::chrono::steady_clock::now();
 }
 
 static std::string GetLocalTimezoneName() {

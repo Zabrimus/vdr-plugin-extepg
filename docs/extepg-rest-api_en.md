@@ -243,7 +243,7 @@ curl "http://server:8080/extepg/dropoutdated?channelid=C-1-1001-1&segmentstart=1
 
 ##### POST `/extepg/timerupdate`
 
-Sends a timer change. The body is the timer record as text. A response with status 400 or higher counts as an error.
+Sends the complete list of local timers of this VDR as JSON. The plugin checks every 20 seconds and sends on every change, without a change at least every 10 minutes (the server also answers 200 for an unknown VDR, e.g. after its database was reset). A response with status 400 or higher counts as an error; the list is then sent again in the next run.
 
 ```bash
 curl -X POST "http://server:8080/extepg/timerupdate" \
@@ -279,7 +279,7 @@ curl -X POST "http://server:8080/extepg/marktimerupdate" \
 
 ##### GET `/extepg/updatemargins`
 
-Fetches the recording margins for this VDR.
+Sends the recording margins (`Setup.MarginStart`/`MarginStop` in minutes) of this VDR to the server: on change, otherwise at least every 10 minutes.
 
 Query: `machineName`, `marginStart`, `marginEnd`
 
