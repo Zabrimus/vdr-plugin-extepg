@@ -183,18 +183,13 @@ void TimerWriterThread::updateChangedTimers() {
                     }
                 }
                 else {
-                    // timer not found. Add new timer
-                    auto* tNew = new cTimer();
-                    if (!tNew->Parse(f1.c_str())) {
-                        esyslog("[extepg] invalid new timer in update request %d: %s", f3, f1.c_str());
-                        delete tNew;
-                    }
-                    else {
-                        tNew->ClrFlags(tfRecording);
-                        Timers->Add(tNew);
-                        Timers->SetModified();
-                        isyslog("[extepg] added timer %s", *tNew->ToDescr());
-                    }
+                    // Veralteter Auftrag: den Timer gibt es im VDR in diesem Stand nicht mehr (inzwischen im VDR
+                    // geloescht, fertig aufgenommen oder direkt am VDR geaendert). Nicht neu anlegen, der VDR ist
+                    // fuer seine Timer massgeblich. Nur quittieren: der Server setzt den Timer auf V und entfernt
+                    // ihn beim naechsten Abgleich, weil der VDR ihn nicht mehr meldet (bzw. uebernimmt den
+                    // geaenderten Stand des VDR).
+                    isyslog("[extepg] timer of update request %d no longer exists as %s, update ignored",
+                            f3, f2.c_str());
                 }
 
                 changedTimers.push_back(f3);
