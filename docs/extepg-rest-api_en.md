@@ -143,6 +143,7 @@ curl "http://server:8080/extepg/hello?machineName=vdr1&host=vdr.local&port=8090&
 ##### POST `/extepg/insertvdrchannel`
 
 Sends the channel list as text. Each line contains the channel information as a JSON object (fields `channelId`, `channelNumber`, `channelName`, `vdr`).
+Group separators from `channels.conf` (`:Name`) are not sent as channels; their name is put in the `group` field of the following channels.
 
 Example body (excerpt):
 

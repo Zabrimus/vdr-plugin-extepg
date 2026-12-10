@@ -34,6 +34,15 @@ void ChannelWriterThread::SendChannels() {
         data.reserve(Channels->Count());
 
         for (const cChannel* Channel = Channels->First(); Channel; Channel = Channels->Next(Channel)) {
+            // Gruppentrenner (":Name" in channels.conf) sind keine Kanaele: nur den Gruppennamen fuer die
+            // folgenden Kanaele merken. Gesendet haetten alle dieselbe Channel-ID 0-0-0-0.
+            if (Channel->GroupSep()) {
+                if (Channel->Name()) {
+                    lastGroupSep = Channel->Name();
+                }
+                continue;
+            }
+
             ChannelInformation ch;
 
             ch.channelId = *Channel->GetChannelID().ToString();
@@ -45,9 +54,6 @@ void ChannelWriterThread::SendChannels() {
             // TODO: Muss der VDR-Name wirklich gesendet werden?
             ch.vdr = Setup.SVDRPHostName;
 
-            if (Channel->GroupSep() && !ch.raw.empty()) {
-                lastGroupSep = ch.raw.substr(1);
-            }
             ch.group = lastGroupSep;
 
             data.push_back(std::move(ch));
