@@ -135,8 +135,8 @@ private:
     void StopEpgWorker();
     void EpgWorkerLoop();
 
-    static constexpr std::size_t MaxEpgQueueSize = 2000;
-    static constexpr std::size_t EpgBatchSize = 500;
+    static constexpr std::size_t MaxEpgQueueSize = 10000;
+    static constexpr std::size_t EpgBatchSize = 2000;
     static constexpr std::size_t MaxDropQueueSize = 2000;
 
     struct PendingEpg {
