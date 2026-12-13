@@ -19,7 +19,9 @@
 | `-p`, `--localServerPort=<port>` | Port des lokalen HTTP-Servers des Plugins |
 | `-c`, `--channel` | Sendet die Kanalliste an den Server. Ohne Option wird sie nicht gesendet und der Thread nicht gestartet |
 | `-e`, `--epg` | Sendet das VDR-EPG an den Server. Ohne Option wird es nicht gesendet und die EPG-Threads nicht gestartet |
-| `-t`, `--timer` | Sendet die Timer dieses VDR an den Server. Ohne Option werden sie nicht gesendet und der Timer-Thread nicht gestartet |
+| `-t`, `--timer` | Sendet die Timer dieses VDR an den Server. Ohne Option werden sie nicht gesendet und der Timer-Thread nicht gestartet. Sollte immer zusammen mit `--channel` gesetzt werden |
+
+Die Timer-Liste sollte immer zusammen mit der Kanalliste an den Server gesendet werden: Wer `--timer` setzt, sollte auch `--channel` setzen.
 
 Beispiel:
 

@@ -246,6 +246,8 @@ curl "http://server:8080/extepg/dropoutdated?channelid=C-1-1001-1&segmentstart=1
 
 Sendet die vollständige Liste der lokalen Timer dieses VDR als JSON. Das Plugin prüft alle 20 Sekunden und sendet bei jeder Änderung, ohne Änderung spätestens alle 10 Minuten (der Server meldet auch für einen unbekannten VDR 200, etwa nach dem Zurücksetzen seiner Datenbank). Antwort mit Status 400 oder höher gilt als Fehler; dann wird beim nächsten Durchlauf erneut gesendet.
 
+Die Timer-Liste sollte immer zusammen mit der Kanalliste (`/extepg/insertvdrchannel`) gesendet werden, das Plugin also mit `--timer` immer auch mit `--channel` gestartet werden.
+
 ```bash
 curl -X POST "http://server:8080/extepg/timerupdate" \
      -H "Content-Type: text/plain" \

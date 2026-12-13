@@ -41,7 +41,7 @@ The plugin accepts the following command line options when it is loaded:
 - `-p, --localServerPort <port>`: port of the plugin's local HTTP server
 - `-c, --channel`: send the channel list to the server; without this option the channel list is not sent and its thread is not started
 - `-e, --epg`: send the VDR EPG to the server; without this option the VDR EPG is not sent and its threads are not started
-- `-t, --timer`: send the timers of this VDR to the server; without this option the timers are not sent and the timer thread is not started
+- `-t, --timer`: send the timers of this VDR to the server; without this option the timers are not sent and the timer thread is not started. The timer list should always be sent to the server together with the channel list: if you set `-t, --timer`, also set `-c, --channel`
 
 Example VDR call:
 
@@ -54,11 +54,11 @@ Remarks:
 The sensible choice of the parameters '-c/--channel', '-e/--epg' and '-t/--timer' depends heavily on the local
 infrastructure. If only one VDR is involved in the network, all 3 parameters should be set, but with 2 or more VDRs
 you should think about what makes sense.
-It is possible, but not very useful, if e.g. all VDRs add the channels and the EPG.
-For example, using '-c/--channel' with several VDRs that have different VDR channels.conf can lead to strange
-behavior, and search timers based on channel groups may not deliver the desired result.
+It is possible, but not very useful, if e.g. all VDRs add the EPG.
 Having all participating VDRs add the EPG only causes unnecessary load. VDR clients without local timers
 do not need to transfer their local timers either.
+A VDR that transfers its timers ('-t/--timer') should always transfer its channel list as well ('-c/--channel').
+The timer list should never be sent to the server without the corresponding channel list.
 
 As an example, here is my local setup:
 - One VDR that is only responsible for the EPG and regularly performs EPG scans. This VDR has no timers and makes no recordings.
@@ -70,12 +70,12 @@ What is sensible here?
 - EPG server:
     Only the parameters '-c/--channel' and '-e/--epg'.
 - Recording server:
-    Only the parameter '-t/--timer'.
+    Only the parameters '-c/--channel' and '-t/--timer' (timers always together with the channel list).
 - Clients:
     None of the three parameters '-c/--channel', '-t/--timer' and '-e/--epg'.
 
-This ensures that the EPG and the channel list are only written by one VDR. The recording servers always send
-the current timers to the server, including timers created by the clients.
+This ensures that the EPG is only written by one VDR. The recording servers always send the current timers
+together with their channel list to the server, including timers created by the clients.
 The clients are fairly modest and always only read the current EPG from the server.
 
 As an alternative for clients, there is another option:
