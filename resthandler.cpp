@@ -21,7 +21,7 @@ static bool ShouldLog(const std::string& key, std::size_t& suppressed) {
     };
     static std::mutex stateMutex;
     static std::map<std::string, ErrorState> states;
-    constexpr auto interval = std::chrono::minutes(5);
+    constexpr auto interval = std::chrono::minutes(30);
 
     std::scoped_lock lock(stateMutex);
     auto now = std::chrono::steady_clock::now();
@@ -342,7 +342,7 @@ std::map<std::string, ShortEpgData> RestHandler::GetEpgCache() {
 
 void RestHandler::SendCollectedEpg(const std::map<std::string, std::vector<unsigned int>>& events) {
     std::string buffer{};
-    if (auto ec = glz::write_json(events, buffer)) {
+    if (auto ec = glz::write<write_opts{}>(events, buffer)) {
         esyslog("[extepg] glaze error in SendCollectedEpg: %s\n", glz::format_error(ec).c_str());
         return;
     }
@@ -588,6 +588,15 @@ bool RestHandler::SendHello() {
     return true;
 }
 
+// Steuerzeichen (0x00-0x1F) durch Leerzeichen ersetzen. Mit keepLineBreaks bleiben Zeilenumbruch und Tab erhalten.
+static void ReplaceControlCharacters(std::string& text, bool keepLineBreaks) {
+    for (auto& c : text) {
+        if (static_cast<unsigned char>(c) < 0x20 && !(keepLineBreaks && (c == '\n' || c == '\t'))) {
+            c = ' ';
+        }
+    }
+}
+
 EpgData RestHandler::createEpgData(const cEvent* event) {
     EpgData data;
 
@@ -597,13 +606,13 @@ EpgData RestHandler::createEpgData(const cEvent* event) {
     data.table_id = event->TableID();
     data.version = event->Version();
     data.title = event->Title() ? event->Title() : "";
+    ReplaceControlCharacters(data.title, false);
     data.short_text = event->ShortText() ? event->ShortText() : "";
+    ReplaceControlCharacters(data.short_text, false);
 
     if (event->Description()) {
         data.description = event->Description();
-
-        // remove illegal characters
-        std::ranges::replace(data.description, static_cast<char>(0x1A), ' ');
+        ReplaceControlCharacters(data.description, true);
     }
 
     data.parental_rating = event->ParentalRating();
@@ -611,6 +620,7 @@ EpgData RestHandler::createEpgData(const cEvent* event) {
 
     if (event->Aux()) {
         data.aux = event->Aux();
+        ReplaceControlCharacters(data.aux, true);
     }
 
     return data;
@@ -624,7 +634,7 @@ std::string RestHandler::serializeEpgData(const EpgData& data) {
 std::string RestHandler::serializeEpgData(const std::vector<EpgData>& data) {
     std::string bufferEpg{};
 
-    if (auto ec = glz::write_json(data, bufferEpg)) {
+    if (auto ec = glz::write<write_opts{}>(data, bufferEpg)) {
         esyslog("[extepg] glaze error in serializeEpgData: %s\n", glz::format_error(ec, bufferEpg).c_str());
         return "";
     }

@@ -19,6 +19,12 @@
 #include "vdr/tools.h"
 #include "vdr/epg.h"
 
+// JSON-Ausgabe: Steuerzeichen ohne eigene Escape-Sequenz als \u00XX schreiben. Ohne diese Option
+// schreibt glaze sie als zwei NUL-Bytes, das ergibt ungültiges JSON und der Server lehnt es ab.
+struct write_opts : glz::opts {
+    bool escape_control_characters = true;
+};
+
 typedef struct TimerUpdateData {
     std::string f1;
     std::string f2;

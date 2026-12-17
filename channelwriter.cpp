@@ -90,7 +90,7 @@ void ChannelWriterThread::Action() {
 std::string ChannelWriterThread::serializeChannelInformation(const std::vector<ChannelInformation>& data) {
     std::string bufferChannel{};
 
-    if (auto ec = glz::write_json(data, bufferChannel)) {
+    if (auto ec = glz::write<write_opts{}>(data, bufferChannel)) {
         esyslog("[extepg] glaze error in serializeChannelInformation: %s\n", glz::format_error(ec, bufferChannel).c_str());
         return "";
     }

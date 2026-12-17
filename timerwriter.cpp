@@ -224,7 +224,7 @@ void TimerWriterThread::Action() {
 std::string TimerWriterThread::serializeTimerData(const SendTimerData& data) {
     std::string bufferTimer{};
 
-    if (auto ec = glz::write_json(data, bufferTimer)) {
+    if (auto ec = glz::write<write_opts{}>(data, bufferTimer)) {
         esyslog("[extepg] glaze error in serializeEpgData: %s\n", glz::format_error(ec, bufferTimer).c_str());
         return "";
     }
@@ -269,7 +269,7 @@ TimerDataType TimerWriterThread::createTimerData(const cTimer* Timer) {
 std::string TimerWriterThread::serializeIntVector(const std::vector<int>& data) {
     std::string buffer{};
 
-    if (auto ec = glz::write_json(data, buffer)) {
+    if (auto ec = glz::write<write_opts{}>(data, buffer)) {
         esyslog("[extepg] glaze error in serializeIntVector: %s\n", glz::format_error(ec, buffer).c_str());
         return "";
     }
