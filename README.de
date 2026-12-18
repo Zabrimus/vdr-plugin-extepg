@@ -82,7 +82,7 @@ Die Clients sind recht bescheiden und lesen immer nur das aktuelle EPG vom Serve
 
 Als Alternative für die Clients gibt es noch eine Möglichkeit:
 Man holt sich vor jedem VDR Start das aktuelle EPG und speichert es in der VDR epg.data. Z.B. mit
-```curl http://server:port/getallepg -o /storage/.cache/vdr/epg.data```
+```curl http://server:port/extepg/getallepg -o /storage/.cache/vdr/epg.data```
 Die aktuellen EPG Daten werden regelmäßig aktualisiert und der Transfer geht ziemlich schnell vonstatten.
 
 Architektur:

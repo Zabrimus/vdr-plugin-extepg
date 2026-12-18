@@ -77,6 +77,7 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
     this->url = url;
     this->host = host;
     this->port = port;
+    client.max_response_body_size(MaxResponseBodySize);
 
     server.get("/trigger", [](const glz::request& req, glz::response& res) {
                    // Access parsed query parameters
@@ -175,6 +176,7 @@ void RestHandler::Stop() {
 void RestHandler::StartCacheReloader() {
     cacheStopping = false;
     cacheClient = std::make_unique<glz::http_client>();
+    cacheClient->max_response_body_size(MaxResponseBodySize);
     cacheReloadThread = std::thread([this] { CacheReloadLoop(); });
 }
 
