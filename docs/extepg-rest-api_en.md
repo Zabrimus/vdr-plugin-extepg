@@ -52,7 +52,9 @@ Parameters (query):
 
 - `name` (required): `epgupdate`
 
-Body: JSON object `EpgUpdateLists` with three lists:
+Body: JSON object `EpgUpdateLists` with three lists. With `Content-Encoding: gzip` the body is decompressed before reading; the server sends that because the plugin calls `collectedepg` with `Accept-Encoding: gzip`. A broken gzip body results in HTTP 400.
+
+Lists:
 
 - `epg_new_xmltv`: map from channel ID to a list of `Epg_Data`
 - `epg_unknown_xmltv`: map from channel ID to a list of event IDs (`unsigned int`)
@@ -194,7 +196,7 @@ Note: The batch format (multiple events in one array) is implemented in the plug
 
 ##### GET `/extepg/getepgcache`
 
-Returns the EPG cache as a JSON map. The key is `channelId.eventId`, the value is `ShortEpgData`.
+Returns the EPG cache as a JSON map. The key is `channelId.eventId`, the value is `ShortEpgData`. The plugin asks with `Accept-Encoding: gzip` and decompresses a gzip response itself.
 
 Response example:
 
@@ -214,7 +216,7 @@ curl "http://server:8080/extepg/getepgcache"
 
 ##### POST `/extepg/collectedepg`
 
-Sends the currently running and upcoming event IDs per channel.
+Sends the currently running and upcoming event IDs per channel. With `Accept-Encoding: gzip` the server may send the response (`triggerpost?name=epgupdate`) compressed.
 
 Query: `vdr=<Setup.SVDRPHostName>`
 

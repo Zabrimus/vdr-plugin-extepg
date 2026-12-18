@@ -24,6 +24,7 @@ Requirements:
 - C++23 compiler (the code uses std::format, std::chrono::current_zone and std::erase_if)
 - The external extepg server, reachable over HTTP
 - The bundled libraries in thirdparty/ (glaze 9.1.0 for JSON and HTTP)
+- zlib (development package, e.g. zlib1g-dev) to decompress the gzip-compressed EPG cache
 - extepg-server (see https://github.com/Zabrimus/extepg-server)
 
 Build and installation:

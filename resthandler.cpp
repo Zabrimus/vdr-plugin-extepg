@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <limits>
+#include <string_view>
 #include <format>
 #include <chrono>
 #include <cstdlib>
@@ -8,12 +10,73 @@
 #include <deque>
 #include <thread>
 #include <condition_variable>
+#include <zlib.h>
 #include "resthandler.h"
 
 #include "epgreader.h"
 
 std::shared_mutex allEpgDataMutex;
 std::map<std::string, ShortEpgData> allEpgData;
+
+// Entpackt einen gzip-Body (Content-Encoding: gzip). Liefert nullopt bei kaputten Daten oder wenn das Ergebnis
+// größer als maxSize würde.
+static std::optional<std::string> Gunzip(std::string_view compressed, std::size_t maxSize) {
+    z_stream zs{};
+    if (inflateInit2(&zs, 15 + 16) != Z_OK) { // 15 + 16: nur gzip-Format
+        return std::nullopt;
+    }
+
+    std::string out;
+    // gzip speichert die unkomprimierte Größe (mod 2^32) in den letzten 4 Bytes; nur als Startgröße benutzt und auf
+    // das bei deflate mögliche Verhältnis (~1:1032) begrenzt, damit kaputte Daten keinen riesigen Puffer anlegen.
+    std::size_t expected = compressed.size() * 4;
+    if (compressed.size() >= 4) {
+        const auto* tail = reinterpret_cast<const unsigned char*>(compressed.data() + compressed.size() - 4);
+        const std::size_t isize = std::size_t{tail[0]} | (std::size_t{tail[1]} << 8) | (std::size_t{tail[2]} << 16)
+                                  | (std::size_t{tail[3]} << 24);
+        if (isize > 0 && isize <= compressed.size() * 1032) {
+            expected = isize;
+        }
+    }
+    out.resize(std::min(expected + 1, maxSize));
+
+    zs.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(compressed.data()));
+    zs.avail_in = static_cast<uInt>(compressed.size());
+
+    int ret = Z_OK;
+    std::size_t written = 0;
+    while (ret != Z_STREAM_END) {
+        if (written == out.size()) {
+            if (out.size() >= maxSize) {
+                inflateEnd(&zs);
+                esyslog("[extepg] gzip body exceeds %zu bytes", maxSize);
+                return std::nullopt;
+            }
+            out.resize(std::min(out.size() * 2, maxSize));
+        }
+        zs.next_out = reinterpret_cast<Bytef*>(out.data() + written);
+        zs.avail_out = static_cast<uInt>(std::min<std::size_t>(out.size() - written, std::numeric_limits<uInt>::max()));
+        const auto before = zs.avail_out;
+
+        ret = inflate(&zs, Z_NO_FLUSH);
+        written += before - zs.avail_out;
+
+        if (ret != Z_OK && ret != Z_STREAM_END) {
+            esyslog("[extepg] invalid gzip body: %s", zs.msg ? zs.msg : "unknown error");
+            inflateEnd(&zs);
+            return std::nullopt;
+        }
+        if (ret == Z_OK && zs.avail_in == 0 && zs.avail_out != 0) {
+            esyslog("[extepg] truncated gzip body");
+            inflateEnd(&zs);
+            return std::nullopt;
+        }
+    }
+
+    inflateEnd(&zs);
+    out.resize(written);
+    return out;
+}
 
 static bool ShouldLog(const std::string& key, std::size_t& suppressed) {
     struct ErrorState {
@@ -113,10 +176,21 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
         }
 
         if (name == "epgupdate") {
+            // Der Server schickt gzip, weil SendCollectedEpg Accept-Encoding: gzip mitsendet.
+            std::optional<std::string> unzipped;
+            if (req.headers.contains_token("Content-Encoding", "gzip")) {
+                unzipped = Gunzip(req.body, MaxBodySize);
+                if (!unzipped) {
+                    res.status(400).body("Invalid gzip body");
+                    return;
+                }
+            }
+            const std::string& body = unzipped ? *unzipped : req.body;
+
             EpgUpdateLists list;
 
-            if (auto ec = glz::read<read_opts{}>(list, req.body)) {
-                esyslog("[extepg] glaze error in trigger epg update: %s\n", glz::format_error(ec, req.body).c_str());
+            if (auto ec = glz::read<read_opts{}>(list, body)) {
+                esyslog("[extepg] glaze error in trigger epg update: %s\n", glz::format_error(ec, body).c_str());
 
                 res.status(400).body("Invalid JSON");
                 return;
@@ -246,6 +320,7 @@ void RestHandler::CacheReloadLoop() {
 std::optional<std::map<std::string, ShortEpgData>> RestHandler::FetchEpgCacheAbortable() {
     const glz::http_headers headers = {
         {"Content-Type", "text/plain"},
+        {"Accept-Encoding", "gzip"},
     };
 
     auto future = cacheClient->get_async(url + "/extepg/getepgcache", headers);
@@ -281,9 +356,19 @@ std::optional<std::map<std::string, ShortEpgData>> RestHandler::ParseEpgCacheRes
         return std::nullopt;
     }
 
+    // Der Server liefert gzip, wenn er darum gebeten wird (Accept-Encoding); ältere Server liefern unkomprimiert.
+    std::optional<std::string> unzipped;
+    if (response->response_headers.contains_token("Content-Encoding", "gzip")) {
+        unzipped = Gunzip(response->response_body, MaxBodySize);
+        if (!unzipped) {
+            return std::nullopt;
+        }
+    }
+    const std::string& body = unzipped ? *unzipped : response->response_body;
+
     std::map<std::string, ShortEpgData> data{};
-    if (auto ec = glz::read<read_opts{}>(data, response->response_body.c_str())) {
-        esyslog("[extepg] Invalid Json: %s\n", glz::format_error(ec, response->response_body.c_str()).c_str());
+    if (auto ec = glz::read<read_opts{}>(data, body.c_str())) {
+        esyslog("[extepg] Invalid Json: %s\n", glz::format_error(ec, body.c_str()).c_str());
         return std::nullopt;
     }
 
@@ -338,6 +423,7 @@ bool RestHandler::AddVdrChannel(const std::string& data) {
 std::map<std::string, ShortEpgData> RestHandler::GetEpgCache() {
     const glz::http_headers headers = {
         {"Content-Type", "text/plain"},
+        {"Accept-Encoding", "gzip"},
     };
 
     auto data = ParseEpgCacheResponse(client.get(url + "/extepg/getepgcache", headers));
@@ -351,8 +437,13 @@ void RestHandler::SendCollectedEpg(const std::map<std::string, std::vector<unsig
         return;
     }
 
+    // Accept-Encoding: gzip sagt dem Server, dass er die Antwort (triggerpost epgupdate) komprimiert schicken darf
+    const glz::http_headers headers = {
+        {"Accept-Encoding", "gzip"},
+    };
+
     auto cmdUrl = std::format("{}/extepg/collectedepg?vdr={}", url, Enc(Setup.SVDRPHostName));
-    auto response = client.post(cmdUrl, buffer);
+    auto response = client.post(cmdUrl, buffer, headers);
 
     if (!response) {
         LogNetworkError("/extepg/collectedepg");

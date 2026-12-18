@@ -46,6 +46,8 @@ SOFILE = libvdr-$(PLUGIN).so
 
 INCLUDES += -Ithirdparty -Ithirdparty/asio
 
+LIBS += $(shell $(PKG_CONFIG) --libs zlib)
+
 DEFINES += -DPLUGIN_NAME_I18N='"$(PLUGIN)"'
 
 ### The object files (add further files here):
