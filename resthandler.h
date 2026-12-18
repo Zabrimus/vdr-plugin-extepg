@@ -194,9 +194,10 @@ private:
         const std::expected<glz::response, std::error_code>& response);
 
     static constexpr std::chrono::seconds CacheFetchTimeout{120};
-    // Höchstgröße einer Antwort des Servers. glaze erlaubt sonst nur 100 MB; der EPG-Cache (getepgcache) hat bei
-    // vielen Kanälen schon rund 80 MB.
-    static constexpr std::size_t MaxResponseBodySize = 512 * 1024 * 1024;
+    // Höchstgröße einer Antwort des Servers und einer Anfrage an den lokalen HTTP-Server. glaze erlaubt sonst nur
+    // 100 MB; der EPG-Cache (getepgcache) und die EPG-Nachlieferung (triggerpost epgupdate) haben bei vielen Kanälen
+    // schon rund 80 MB.
+    static constexpr std::size_t MaxBodySize = 512 * 1024 * 1024;
 
     std::unique_ptr<glz::http_client> cacheClient;
     std::thread cacheReloadThread;
