@@ -1,3 +1,4 @@
+#include <limits>
 #include <format>
 #include <chrono>
 #include <cstdlib>
@@ -367,13 +368,15 @@ void RestHandler::DropOutdated(const char* ChannelId, time_t SegmentStart, time_
         if (auto pending = dropPending.find(key); pending != dropPending.end()) {
             pending->second.segmentEnd = SegmentEnd;
             pending->second.version = Version;
+            // auf die Events warten, die seit dem ersten Auftrag für dieses Segment eingereiht wurden
+            pending->second.seq = ++nextQueueSeq;
             return;
         }
         if (dropQueue.size() >= MaxDropQueueSize) {
             dropPending.erase(dropQueue.front());
             dropQueue.pop_front();
         }
-        dropPending.emplace(key, PendingDrop{key, ChannelId, SegmentStart, SegmentEnd, TableId, Version});
+        dropPending.emplace(key, PendingDrop{key, ChannelId, SegmentStart, SegmentEnd, TableId, Version, ++nextQueueSeq});
         dropQueue.push_back(std::move(key));
     }
     epgQueueCv.notify_one();
@@ -684,7 +687,7 @@ void RestHandler::HandleEvent(const cEvent* event) {
                 esyslog("[extepg] EPG queue full, dropped %zu events so far", droppedEpgEvents);
             }
         }
-        epgPending.emplace(key, PendingEpg{key, std::move(channelId), std::move(json), hash, endTime});
+        epgPending.emplace(key, PendingEpg{key, std::move(channelId), std::move(json), hash, endTime, ++nextQueueSeq});
         epgQueue.push_back(std::move(key));
     }
     epgQueueCv.notify_one();
@@ -785,14 +788,28 @@ void RestHandler::EpgWorkerLoop() {
             std::vector<PendingDrop> drops;
             {
                 std::scoped_lock lock(epgQueueMutex);
-                drops.reserve(dropQueue.size());
-                for (const auto& key : dropQueue) {
-                    auto node = dropPending.extract(key);
-                    if (!node.empty()) {
-                        drops.push_back(std::move(node.mapped()));
+                // Nur Aufträge senden, vor denen kein Event mehr wartet (siehe PendingDrop::seq). Die übrigen
+                // bleiben in der Queue, bis ihre Events in einem der nächsten Durchläufe gesendet sind.
+                auto oldestWaiting = std::numeric_limits<std::uint64_t>::max();
+                for (const auto& key : epgQueue) {
+                    if (auto pending = epgPending.find(key); pending != epgPending.end()) {
+                        oldestWaiting = std::min(oldestWaiting, pending->second.seq);
                     }
                 }
-                dropQueue.clear();
+                drops.reserve(dropQueue.size());
+                std::deque<std::string> waiting;
+                for (auto& key : dropQueue) {
+                    auto pending = dropPending.find(key);
+                    if (pending == dropPending.end()) {
+                        continue;
+                    }
+                    if (pending->second.seq < oldestWaiting) {
+                        drops.push_back(std::move(dropPending.extract(pending).mapped()));
+                    } else {
+                        waiting.push_back(std::move(key));
+                    }
+                }
+                dropQueue = std::move(waiting);
             }
 
             for (std::size_t i = 0; i < drops.size(); ++i) {

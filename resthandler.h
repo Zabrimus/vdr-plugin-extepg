@@ -151,6 +151,7 @@ private:
         std::string json;
         std::size_t hash{0};
         time_t endTime{0};
+        std::uint64_t seq{0}; // Reihenfolge beim Einreihen, siehe PendingDrop::seq
     };
 
     struct PendingDrop {
@@ -160,6 +161,10 @@ private:
         time_t segmentEnd{0};
         uchar tableId{0};
         uchar version{0};
+        // Ein DropOutdated darf erst gesendet werden, wenn alle vorher eingereihten Events gesendet sind
+        // (VDR meldet zuerst die Events eines Segments und danach DropOutdated). Sonst löscht der Server die
+        // Zeilen der alten Version, und die noch wartenden Events werden danach neu eingefügt statt geändert.
+        std::uint64_t seq{0};
     };
 
     bool SendDropOutdated(const PendingDrop& drop);
@@ -174,6 +179,7 @@ private:
     std::deque<std::string> dropQueue; // keys (channelId.segmentStart.tableId) in insertion order
     std::unordered_map<std::string, PendingDrop> dropPending; // key -> latest drop request
     std::unordered_map<std::string, SentEpg> epgSent; // key -> hash and end time of last successfully sent JSON
+    std::uint64_t nextQueueSeq{0}; // gemeinsamer Zähler für PendingEpg::seq und PendingDrop::seq
     std::mutex epgQueueMutex;
     std::condition_variable epgQueueCv;
     std::thread epgWorker;
