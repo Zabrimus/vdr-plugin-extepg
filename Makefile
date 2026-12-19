@@ -57,7 +57,7 @@ OBJS = $(PLUGIN).o resthandler.o epgreader.o extepghandler.o timerwriter.o chann
 ### The main target:
 
 all: $(SOFILE) i18n
-f
+
 ### GCC 15 reports a false positive -Wmaybe-uninitialized inside glaze's http_server
 ### (shared_ptr copy in a lambda capture, only with -O2/-O3). Silence it for this file only.
 
