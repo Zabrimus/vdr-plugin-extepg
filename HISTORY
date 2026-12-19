@@ -1,6 +1,10 @@
 VDR Plugin 'extepg' Revision History
 ------------------------------------
 
+2026-12-xx: Version 0.5 (unreleased)
+
+- gcc 15: silence false positive warning in resthandler.cpp (glaze include)
+
 2026-12-19: Version 0.4
 
 - Sends the plugin version with hello; the server shows it in its GUI under "VDRs".

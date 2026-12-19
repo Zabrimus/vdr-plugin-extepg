@@ -14,7 +14,7 @@
 #include "hellothread.h"
 #include "vdr/svdrp.h"
 
-static const char* VERSION = "0.4";
+static const char* VERSION = "0.5-git";
 static const char* DESCRIPTION = "Connects VDR with an external EPG server";
 
 cPluginExtEpg::cPluginExtEpg() {
