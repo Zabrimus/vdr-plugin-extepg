@@ -104,9 +104,12 @@ private:
     std::string url;
     std::string host;
     std::string port;
+    // Version des Plugins, wird bei hello mitgeschickt und in der GUI des Servers angezeigt
+    std::string pluginVersion;
 
 public:
-    void Init(const std::string& url, const std::string& host, const std::string& port, bool sendEpg);
+    void Init(const std::string& url, const std::string& host, const std::string& port, bool sendEpg,
+              const std::string& pluginVersion);
     void Stop();
 
     // client

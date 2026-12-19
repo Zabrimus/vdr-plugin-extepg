@@ -136,10 +136,10 @@ Meldet den VDR beim Server an, danach alle 10 Minuten (Channel- bzw. Hello-Threa
 
 `tz` ist der IANA-Name der lokalen Zeitzone (z.B. `Europe/Berlin`), ermittelt aus `/etc/localtime`; Präfixe `posix/` und `right/` werden entfernt. Antwortet der Server mit 400, meldet das Plugin die gesendeten Werte im Log.
 
-Query: `machineName`, `host`, `port`, `tz`
+Query: `machineName`, `host`, `port`, `tz`, `version` (Version des Plugins; ältere Server ignorieren den Parameter)
 
 ```bash
-curl "http://server:8080/extepg/hello?machineName=vdr1&host=vdr.local&port=8090&tz=Europe/Berlin"
+curl "http://server:8080/extepg/hello?machineName=vdr1&host=vdr.local&port=8090&tz=Europe/Berlin&version=0.4"
 ```
 
 ##### POST `/extepg/insertvdrchannel`

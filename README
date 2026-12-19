@@ -119,7 +119,7 @@ Endpoints used on the server:
 - `GET /extepg/dropoutdated?channelid=&segmentstart=&segmentend=&tableid=&version=`: removes outdated segments
 - `POST /extepg/timerupdate`, `GET /extepg/gettimerupdates?vdr=&type=`, `POST /extepg/marktimerupdate` (headers `X-VDR`, `X-MOD`): timer synchronization
 - `GET /extepg/updatemargins?machineName=&marginStart=&marginEnd=`: recording margins
-- `GET /extepg/hello?machineName=&host=&port=&tz=`: registration at start-up
+- `GET /extepg/hello?machineName=&host=&port=&tz=&version=`: registration at start-up, `version` is the plugin version shown in the server GUI
 
 See also additional documentation in directory docs.
 

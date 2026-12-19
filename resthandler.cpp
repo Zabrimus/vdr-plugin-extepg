@@ -136,10 +136,12 @@ struct read_opts : glz::opts {
     bool error_on_unknown_keys = false;
 };
 
-void RestHandler::Init(const std::string& url, const std::string& host, const std::string& port, bool sendEpg) {
+void RestHandler::Init(const std::string& url, const std::string& host, const std::string& port, bool sendEpg,
+                       const std::string& pluginVersion) {
     this->url = url;
     this->host = host;
     this->port = port;
+    this->pluginVersion = pluginVersion;
     client.max_response_body_size(MaxBodySize);
     server.max_request_body_size(MaxBodySize);
 
@@ -656,8 +658,10 @@ bool RestHandler::SendHello() {
     // get local timezone
     const auto localTimezone = GetLocalTimezoneName();
 
-    auto cmdUrl = std::format("{}/extepg/hello?machineName={}&host={}&port={}&tz={}",
-                              url, Enc(Setup.SVDRPHostName), Enc(host), Enc(port), Enc(localTimezone));
+    // version: ältere Server ignorieren den unbekannten Parameter
+    auto cmdUrl = std::format("{}/extepg/hello?machineName={}&host={}&port={}&tz={}&version={}",
+                              url, Enc(Setup.SVDRPHostName), Enc(host), Enc(port), Enc(localTimezone),
+                              Enc(pluginVersion));
 
     auto response = client.get(cmdUrl, headers);
 

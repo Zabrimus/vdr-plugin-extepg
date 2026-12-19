@@ -14,7 +14,7 @@
 #include "hellothread.h"
 #include "vdr/svdrp.h"
 
-static const char* VERSION = "0.0.1";
+static const char* VERSION = "0.4";
 static const char* DESCRIPTION = "Connects VDR with an external EPG server";
 
 cPluginExtEpg::cPluginExtEpg() {
@@ -104,7 +104,7 @@ bool cPluginExtEpg::Initialize() {
 
 bool cPluginExtEpg::Start() {
     // Start any background activities the plugin shall perform.
-    RestHandler::getInstance().Init(serverUrl, host, port, sendEpg);
+    RestHandler::getInstance().Init(serverUrl, host, port, sendEpg, VERSION);
 
     // fill at first the cache
     {
