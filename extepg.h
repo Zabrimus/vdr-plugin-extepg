@@ -14,6 +14,7 @@ private:
     std::string serverUrl;
     std::string host;
     std::string port;
+    std::string mac; // --mac, leer = automatisch ermitteln
     bool sendChannels = false;
     bool sendEpg = false;
     bool sendTimer = false;

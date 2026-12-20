@@ -106,10 +106,16 @@ private:
     std::string port;
     // Version des Plugins, wird bei hello mitgeschickt und in der GUI des Servers angezeigt
     std::string pluginVersion;
+    // MAC-Adresse für Wake-on-LAN, wird bei hello mitgeschickt. configuredMac: --mac, sonst einmal erfolgreich
+    // ermittelt (detectedMac); solange das nicht gelingt (Netz beim Start noch nicht bereit), bei jedem hello erneut
+    std::string configuredMac;
+    std::string detectedMac;
+    std::mutex macMutex;
+    std::string MacAddress();
 
 public:
     void Init(const std::string& url, const std::string& host, const std::string& port, bool sendEpg,
-              const std::string& pluginVersion);
+              const std::string& pluginVersion, const std::string& mac);
     void Stop();
 
     // client

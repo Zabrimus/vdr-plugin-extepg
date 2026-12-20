@@ -12,9 +12,10 @@
 #include "extepg.h"
 #include "epgreader.h"
 #include "hellothread.h"
+#include "macaddress.h"
 #include "vdr/svdrp.h"
 
-static const char* VERSION = "0.5-git";
+static const char* VERSION = "0.5";
 static const char* DESCRIPTION = "Connects VDR with an external EPG server";
 
 cPluginExtEpg::cPluginExtEpg() {
@@ -38,6 +39,9 @@ const char* cPluginExtEpg::CommandLineHelp() {
            "  -h HOST,  --localServerHost=HOST   host name or IP under which the server reaches\n"
            "                                     this plugin (required)\n"
            "  -p PORT,  --localServerPort=PORT   port of the plugin's local HTTP server (required)\n"
+           "  -m MAC,   --mac=MAC                MAC address the server uses to wake this VDR (Wake-on-LAN),\n"
+           "                                     e.g. 00:1a:2b:3c:4d:5e. Default: the MAC of the network\n"
+           "                                     interface used to reach the server\n"
            "  -c,       --channel                send the channel list to the server\n"
            "  -e,       --epg                    send the VDR EPG to the server\n"
            "  -t,       --timer                  send the timers of this VDR to the server\n";
@@ -49,13 +53,14 @@ bool cPluginExtEpg::ProcessArgs(int argc, char* argv[]) {
         {"serverUrl", required_argument, nullptr, 'u'},
         {"localServerHost", required_argument, nullptr, 'h'},
         {"localServerPort", required_argument, nullptr, 'p'},
+        {"mac", required_argument, nullptr, 'm'},
         {"channel", no_argument, nullptr, 'c'},
         {"epg", no_argument, nullptr, 'e'},
         {"timer", no_argument, nullptr, 't'},
         {nullptr, no_argument, nullptr, 0}
     };
 
-    while ((c = getopt_long(argc, argv, "u:h:p:cet", l, &i)) != -1) {
+    while ((c = getopt_long(argc, argv, "u:h:p:m:cet", l, &i)) != -1) {
         switch (c) {
         case 'u':
             serverUrl = optarg;
@@ -65,6 +70,13 @@ bool cPluginExtEpg::ProcessArgs(int argc, char* argv[]) {
             break;
         case 'p':
             port = optarg;
+            break;
+        case 'm':
+            mac = NormalizeMacAddress(optarg);
+            if (mac.empty()) {
+                esyslog("extepg: invalid MAC address '%s', expected e.g. 00:1a:2b:3c:4d:5e", optarg);
+                return false;
+            }
             break;
         case 'c':
             sendChannels = true;
@@ -104,7 +116,7 @@ bool cPluginExtEpg::Initialize() {
 
 bool cPluginExtEpg::Start() {
     // Start any background activities the plugin shall perform.
-    RestHandler::getInstance().Init(serverUrl, host, port, sendEpg, VERSION);
+    RestHandler::getInstance().Init(serverUrl, host, port, sendEpg, VERSION, mac);
 
     // fill at first the cache
     {

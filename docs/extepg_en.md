@@ -17,6 +17,7 @@
 | `-u`, `--serverUrl=<url>` | Base URL of the server, e.g. `http://server:8080` |
 | `-h`, `--localServerHost=<host>` | Host under which VDR is reachable for the server |
 | `-p`, `--localServerPort=<port>` | Port of the plugin's local HTTP server |
+| `-m`, `--mac=<mac>` | Optional: MAC address for Wake-on-LAN by the server, e.g. `00:1a:2b:3c:4d:5e`. Default: the MAC of the network interface used to reach the server |
 | `-c`, `--channel` | Sends the channel list to the server. Without this option it is not sent and the thread is not started |
 | `-e`, `--epg` | Sends the VDR EPG to the server. Without this option it is not sent and the EPG threads are not started |
 | `-t`, `--timer` | Sends the timers of this VDR to the server. Without this option they are not sent and the timer thread is not started. Should always be set together with `--channel` |

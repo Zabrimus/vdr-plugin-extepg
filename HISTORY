@@ -4,6 +4,8 @@ VDR Plugin 'extepg' Revision History
 2026-12-xx: Version 0.5 (unreleased)
 
 - gcc 15: silence false positive warning in resthandler.cpp (glaze include)
+- Sends the MAC address with hello, so that the server can wake the VDR via Wake-on-LAN. Default: the MAC of the
+  network interface used to reach the server; new option -m/--mac to set it explicitly.
 
 2026-12-19: Version 0.4
 

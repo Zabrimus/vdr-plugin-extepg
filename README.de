@@ -41,6 +41,7 @@ Das Plugin akzeptiert beim Laden folgende Kommandozeilenoptionen:
 - `-u, --serverUrl <url>`: Basis-URL des extepg-Servers, zum Beispiel `http://192.168.1.10:8080`
 - `-h, --localServerHost <host>`: Host-Name oder IP, unter der der Server das Plugin erreicht
 - `-p, --localServerPort <port>`: Port des lokalen HTTP-Servers des Plugins
+- `-m, --mac <mac>`: MAC-Adresse, mit der der Server diesen VDR per Wake-on-LAN weckt, z. B. `00:1a:2b:3c:4d:5e`. Optional: ohne Angabe schickt das Plugin die MAC der Netzwerkkarte, über die es den Server erreicht
 - `-c, --channel`: sendet die Kanalliste an den Server; ohne diese Option wird die Kanalliste nicht gesendet und ihr Thread nicht gestartet
 - `-e, --epg`: sendet das VDR-EPG an den Server; ohne diese Option wird das EPG nicht gesendet und die EPG-Threads werden nicht gestartet
 - `-t, --timer`: sendet die Timer dieses VDR an den Server; ohne diese Option werden die Timer nicht gesendet und der Timer-Thread nicht gestartet. Die Timer-Liste sollte immer zusammen mit der Kanalliste an den Server gesendet werden: wer `-t, --timer` setzt, sollte auch `-c, --channel` setzen
@@ -120,7 +121,7 @@ Vom Server genutzte Endpunkte:
 - `GET /extepg/dropoutdated?channelid=&segmentstart=&segmentend=&tableid=&version=`: entfernt veraltete Segmente
 - `POST /extepg/timerupdate`, `GET /extepg/gettimerupdates?vdr=&type=`, `POST /extepg/marktimerupdate` (Header `X-VDR`, `X-MOD`): Timer-Synchronisation
 - `GET /extepg/updatemargins?machineName=&marginStart=&marginEnd=`: Aufnahmeränder
-- `GET /extepg/hello?machineName=&host=&port=&tz=&version=`: Anmeldung beim Start, `version` ist die Plugin-Version, die die GUI des Servers anzeigt
+- `GET /extepg/hello?machineName=&host=&port=&tz=&version=&mac=`: Anmeldung beim Start, `version` ist die Plugin-Version, die die GUI des Servers anzeigt, `mac` die MAC-Adresse für Wake-on-LAN
 
 Weitere Dokumentation finden Sie im Verzeichnis docs.
 

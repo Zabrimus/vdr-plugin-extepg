@@ -41,6 +41,7 @@ The plugin accepts the following command line options when it is loaded:
 - `-u, --serverUrl <url>`: base URL of the extepg server, for example `http://192.168.1.10:8080`
 - `-h, --localServerHost <host>`: host name or IP that the server uses to reach the plugin
 - `-p, --localServerPort <port>`: port of the plugin's local HTTP server
+- `-m, --mac <mac>`: MAC address the server uses to wake this VDR via Wake-on-LAN, e.g. `00:1a:2b:3c:4d:5e`. Optional: by default the plugin sends the MAC of the network interface it uses to reach the server
 - `-c, --channel`: send the channel list to the server; without this option the channel list is not sent and its thread is not started
 - `-e, --epg`: send the VDR EPG to the server; without this option the VDR EPG is not sent and its threads are not started
 - `-t, --timer`: send the timers of this VDR to the server; without this option the timers are not sent and the timer thread is not started. The timer list should always be sent to the server together with the channel list: if you set `-t, --timer`, also set `-c, --channel`
@@ -119,7 +120,7 @@ Endpoints used on the server:
 - `GET /extepg/dropoutdated?channelid=&segmentstart=&segmentend=&tableid=&version=`: removes outdated segments
 - `POST /extepg/timerupdate`, `GET /extepg/gettimerupdates?vdr=&type=`, `POST /extepg/marktimerupdate` (headers `X-VDR`, `X-MOD`): timer synchronization
 - `GET /extepg/updatemargins?machineName=&marginStart=&marginEnd=`: recording margins
-- `GET /extepg/hello?machineName=&host=&port=&tz=&version=`: registration at start-up, `version` is the plugin version shown in the server GUI
+- `GET /extepg/hello?machineName=&host=&port=&tz=&version=&mac=`: registration at start-up, `version` is the plugin version shown in the server GUI, `mac` the MAC address for Wake-on-LAN
 
 See also additional documentation in directory docs.
 

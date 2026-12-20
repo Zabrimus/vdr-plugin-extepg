@@ -17,6 +17,7 @@
 | `-u`, `--serverUrl=<url>` | Basis-URL des Servers, z. B. `http://server:8080` |
 | `-h`, `--localServerHost=<host>` | Host, unter dem VDR für den Server erreichbar ist |
 | `-p`, `--localServerPort=<port>` | Port des lokalen HTTP-Servers des Plugins |
+| `-m`, `--mac=<mac>` | Optional: MAC-Adresse für Wake-on-LAN durch den Server, z. B. `00:1a:2b:3c:4d:5e`. Ohne Angabe die MAC der Netzwerkkarte, über die der Server erreicht wird |
 | `-c`, `--channel` | Sendet die Kanalliste an den Server. Ohne Option wird sie nicht gesendet und der Thread nicht gestartet |
 | `-e`, `--epg` | Sendet das VDR-EPG an den Server. Ohne Option wird es nicht gesendet und die EPG-Threads nicht gestartet |
 | `-t`, `--timer` | Sendet die Timer dieses VDR an den Server. Ohne Option werden sie nicht gesendet und der Timer-Thread nicht gestartet. Sollte immer zusammen mit `--channel` gesetzt werden |
