@@ -8,6 +8,7 @@
 #include <shared_mutex>
 #include <thread>
 #include <atomic>
+#include <array>
 #include <map>
 #include <vector>
 #include <unordered_map>
@@ -71,6 +72,10 @@ typedef struct Epg_Both {
     unsigned int xmltv_event_id;
 } Epg_Both;
 
+// Start und Dauer der vom Plugin angelegten XMLTV-Sendungen (Event-ID > 0xFFFF) je Kanal: [id, start_time, duration].
+// Damit erkennt der Server, ob sich ihre Zeiten seitdem geändert haben, und schickt sie in Liste 1 erneut.
+using XmltvTimes = std::map<std::string, std::vector<std::array<int64_t, 3>>>;
+
 typedef struct EpgUpdateLists {
     std::map<std::string, std::vector<Epg_Data>> epg_new_xmltv; // Liste 1
     std::map<std::string, std::vector<unsigned int>> epg_unknown_xmltv; // Liste 2
@@ -122,8 +127,7 @@ public:
     bool AddEpgData(const char* channelId, const std::string& data);
     bool AddVdrChannel(const std::string& string);
 
-    std::map<std::string, ShortEpgData> GetEpgCache();
-    void SendCollectedEpg(const std::map<std::string, std::vector<unsigned int>>& events);
+    void SendCollectedEpg(const std::map<std::string, std::vector<unsigned int>>& events, const XmltvTimes& xmltvTimes);
 
     void DropOutdated(const char* ChannelId, time_t SegmentStart, time_t SegmentEnd, uchar TableId, uchar Version);
     void HandleEvent(const cEvent* event);

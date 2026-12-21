@@ -21,7 +21,7 @@ public:
     void Stop();
 
 private:
-    std::map<std::string, std::vector<unsigned int>> collectSchedules();
+    std::map<std::string, std::vector<unsigned int>> collectSchedules(XmltvTimes& xmltvTimes);
     cEvent* createEvent(const Epg_Data& epgData, u_int32_t eventId);
     void updateEvent(const Epg_Data& epgData, cEvent* event);
 

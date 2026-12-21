@@ -15,6 +15,7 @@
 #include "macaddress.h"
 
 #include "epgreader.h"
+#include "extepghandler.h"
 
 std::shared_mutex allEpgDataMutex;
 std::map<std::string, ShortEpgData> allEpgData;
@@ -307,8 +308,17 @@ void RestHandler::CacheReloadLoop() {
 
         auto data = FetchEpgCacheAbortable();
         if (data && !data->empty()) {
-            std::scoped_lock dataLock(allEpgDataMutex);
-            allEpgData.swap(*data);
+            {
+                std::scoped_lock dataLock(allEpgDataMutex);
+                allEpgData.swap(*data);
+            }
+            data->clear(); // alter Stand, Speicher freigeben
+
+            // Nur dieser Thread ersetzt allEpgData, der neue Stand bleibt also bis zum Ende des Aufrufs gültig.
+            // Ohne allEpgDataMutex aufrufen, siehe ApplyEpgCache.
+            if (const int updated = ApplyEpgCache(allEpgData); updated > 0) {
+                dsyslog("[extepg] EPG cache applied to %d existing events", updated);
+            }
         }
 
         lock.lock();
@@ -424,21 +434,27 @@ bool RestHandler::AddVdrChannel(const std::string& data) {
     return true;
 }
 
-std::map<std::string, ShortEpgData> RestHandler::GetEpgCache() {
-    const glz::http_headers headers = {
-        {"Content-Type", "text/plain"},
-        {"Accept-Encoding", "gzip"},
-    };
-
-    auto data = ParseEpgCacheResponse(client.get(url + "/extepg/getepgcache", headers));
-    return data ? std::move(*data) : std::map<std::string, ShortEpgData>{};
-}
-
-void RestHandler::SendCollectedEpg(const std::map<std::string, std::vector<unsigned int>>& events) {
+void RestHandler::SendCollectedEpg(const std::map<std::string, std::vector<unsigned int>>& events,
+                                   const XmltvTimes& xmltvTimes) {
     std::string buffer{};
     if (auto ec = glz::write<write_opts{}>(events, buffer)) {
         esyslog("[extepg] glaze error in SendCollectedEpg: %s\n", glz::format_error(ec).c_str());
         return;
+    }
+
+    // Zeiten als weiterer Schlüssel neben den Kanälen: {"<Kanal>": [...], ..., "xmltv_times": {...}}. Ältere Server
+    // behandeln ihn wie einen Kanal ohne Event-IDs und ignorieren ihn damit.
+    if (!xmltvTimes.empty()) {
+        std::string times{};
+        if (auto ec = glz::write<write_opts{}>(xmltvTimes, times)) {
+            esyslog("[extepg] glaze error in SendCollectedEpg: %s\n", glz::format_error(ec).c_str());
+            return;
+        }
+        buffer.pop_back(); // schließende Klammer
+        if (!events.empty()) {
+            buffer.push_back(',');
+        }
+        buffer.append("\"xmltv_times\":").append(times).push_back('}');
     }
 
     // Accept-Encoding: gzip sagt dem Server, dass er die Antwort (triggerpost epgupdate) komprimiert schicken darf

@@ -18,7 +18,7 @@ void EpgReaderThread::Stop() {
     dsyslog("extepg: destroy epg reader thread");
 }
 
-std::map<std::string, std::vector<unsigned int>> EpgReaderThread::collectSchedules() {
+std::map<std::string, std::vector<unsigned int>> EpgReaderThread::collectSchedules(XmltvTimes& xmltvTimes) {
     std::map<std::string, std::vector<unsigned int>> events = {};
 
     {
@@ -30,6 +30,12 @@ std::map<std::string, std::vector<unsigned int>> EpgReaderThread::collectSchedul
             for (const cEvent* e = p->Events()->First(); e; e = p->Events()->Next(e)) {
                 if (e->EndTime() > now) {
                     events[*channelId].push_back(e->EventID());
+                    // vom Plugin angelegte XMLTV-Sendung (EIT-Event-IDs sind 16 Bit)
+                    if (e->EventID() > 0xFFFF) {
+                        xmltvTimes[*channelId].push_back({static_cast<int64_t>(e->EventID()),
+                                                          static_cast<int64_t>(e->StartTime()),
+                                                          static_cast<int64_t>(e->Duration())});
+                    }
                 }
             }
         }
@@ -50,10 +56,11 @@ void EpgReaderThread::Action() {
 
         bool expected = false;
         if (updateInProgress.compare_exchange_strong(expected, true)) {
-            auto events = collectSchedules();
+            XmltvTimes xmltvTimes;
+            auto events = collectSchedules(xmltvTimes);
             updateInProgress = false;
 
-            RestHandler::getInstance().SendCollectedEpg(events);
+            RestHandler::getInstance().SendCollectedEpg(events, xmltvTimes);
         }
 
         // wait for the next timer loop
@@ -75,6 +82,7 @@ bool EpgReaderThread::processEpgLists(const EpgUpdateLists& list) {
 
     int addedVdr = 0;
     int addedXmltv = 0;
+    int updatedXmltv = 0;
     int deletedUnknown = 0;
     int deletedXmltvVdr = 0;
 
@@ -106,18 +114,26 @@ bool EpgReaderThread::processEpgLists(const EpgUpdateLists& list) {
         const auto schedules = const_cast<cSchedule*>(Schedules->GetSchedule(tChannelID::FromString(epg_new_xmltv.first.c_str())));
         if (schedules != nullptr) {
             int changed = 0;
+            int updated = 0;
             for (auto& epg_entry : epg_new_xmltv.second) {
-                // bei wiederholtem Update nicht doppelt anlegen
-                if (schedules->GetEventById(epg_entry.xmltv_event_id) == nullptr) {
+                if (auto existing = const_cast<cEvent*>(schedules->GetEventById(epg_entry.xmltv_event_id));
+                    existing == nullptr) {
                     schedules->AddEvent(createEvent(epg_entry, epg_entry.xmltv_event_id));
                     changed++;
+                } else if (existing->StartTime() != static_cast<time_t>(epg_entry.start_time)
+                           || existing->Duration() != static_cast<int>(epg_entry.duration)) {
+                    // schon vorhanden, aber der Server hat die Zeiten geändert (z.B. auf eine Lücke zugeschnitten)
+                    updateEvent(epg_entry, existing);
+                    updated++;
                 }
             }
 
-            if (changed > 0) {
+            if (changed > 0 || updated > 0) {
                 schedules->Sort();
+                schedules->SetModified();
             }
             addedXmltv += changed;
+            updatedXmltv += updated;
         }
     }
 
@@ -168,8 +184,9 @@ bool EpgReaderThread::processEpgLists(const EpgUpdateLists& list) {
     auto stop = std::chrono::high_resolution_clock::now();
     auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(stop - start);
 
-    dsyslog("[extepg] Update epg took %lld ms: added %d VDR and %d XMLTV events, deleted %d unknown and %d replaced XMLTV events",
-            static_cast<long long>(duration.count()), addedVdr, addedXmltv, deletedUnknown, deletedXmltvVdr);
+    dsyslog("[extepg] Update epg took %lld ms: added %d VDR and %d XMLTV events, updated times of %d XMLTV events, "
+            "deleted %d unknown and %d replaced XMLTV events",
+            static_cast<long long>(duration.count()), addedVdr, addedXmltv, updatedXmltv, deletedUnknown, deletedXmltvVdr);
 
     return true;
 }

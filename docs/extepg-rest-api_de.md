@@ -56,7 +56,7 @@ Body: JSON-Objekt `EpgUpdateLists` mit drei Listen. Mit `Content-Encoding: gzip`
 
 Listen:
 
-- `epg_new_xmltv`: Map Kanal-ID auf Liste von `Epg_Data`
+- `epg_new_xmltv`: Map Kanal-ID auf Liste von `Epg_Data`. Fehlt das Event im VDR, wird es angelegt; ist es schon da und haben sich Start oder Dauer geändert, werden Zeiten und Texte übernommen
 - `epg_unknown_xmltv`: Map Kanal-ID auf Liste von Event-IDs (`unsigned int`)
 - `epg_xmltv_vdr`: Map Kanal-ID auf Liste von `Epg_Both`
 
@@ -218,7 +218,7 @@ curl "http://server:8080/extepg/getepgcache"
 
 ##### POST `/extepg/collectedepg`
 
-Sendet die aktuell laufenden und kommenden Event-IDs pro Kanal. Mit `Accept-Encoding: gzip` darf der Server die Antwort (`triggerpost?name=epgupdate`) komprimiert schicken.
+Sendet die aktuell laufenden und kommenden Event-IDs pro Kanal, dazu unter `xmltv_times` Start und Dauer der selbst angelegten XMLTV-Events (ID über `0xFFFF`) als `[id, start, dauer]`. Daran erkennt der Server geänderte Zeiten und schickt diese Events in `epg_new_xmltv` erneut. Mit `Accept-Encoding: gzip` darf der Server die Antwort (`triggerpost?name=epgupdate`) komprimiert schicken.
 
 Query: `vdr=<Setup.SVDRPHostName>`
 
@@ -226,7 +226,8 @@ Body:
 
 ```json
 {
-  "C-1-1001-1": [4711, 4712, 4713]
+  "C-1-1001-1": [4711, 4712, 4713, 70001],
+  "xmltv_times": {"C-1-1001-1": [[70001, 1797865200, 3600]]}
 }
 ```
 

@@ -44,6 +44,7 @@ Das Plugin akzeptiert beim Laden folgende Kommandozeilenoptionen:
 - `-m, --mac <mac>`: MAC-Adresse, mit der der Server diesen VDR per Wake-on-LAN weckt, z. B. `00:1a:2b:3c:4d:5e`. Optional: ohne Angabe schickt das Plugin die MAC der Netzwerkkarte, über die es den Server erreicht
 - `-c, --channel`: sendet die Kanalliste an den Server; ohne diese Option wird die Kanalliste nicht gesendet und ihr Thread nicht gestartet
 - `-e, --epg`: sendet das VDR-EPG an den Server; ohne diese Option wird das EPG nicht gesendet und die EPG-Threads werden nicht gestartet
+- `-x, --xmltv`: übernimmt die Sendungen, die es nur in XMLTV gibt, vom Server (samt geänderter Zeiten), ohne das VDR-EPG zu senden. Startet nur den EpgReaderThread, der die Event-IDs dieses VDR sendet, nicht die EPG-Daten. Gedacht für Clients ohne `-e`; `-e` schließt es bereits ein
 - `-t, --timer`: sendet die Timer dieses VDR an den Server; ohne diese Option werden die Timer nicht gesendet und der Timer-Thread nicht gestartet. Die Timer-Liste sollte immer zusammen mit der Kanalliste an den Server gesendet werden: wer `-t, --timer` setzt, sollte auch `-c, --channel` setzen
 
 Beispielaufruf von VDR:
@@ -76,7 +77,8 @@ Was ist hier an der Stelle sinnvoll?
 - Aufnahmeserver:
     Nur die Parameter '-c/--channel' und '-t/--timer' (Timer immer zusammen mit der Kanalliste).
 - Clients:
-    Keines der drei Parameter '-c/--channel', '-t/--timer' und '-e/--epg'.
+    Keines der drei Parameter '-c/--channel', '-t/--timer' und '-e/--epg'. Optional '-x/--xmltv', damit die Clients
+    auch die Sendungen, die es nur in XMLTV gibt, und deren Zeitänderungen ohne Neustart bekommen.
 
 Damit wird erreicht, das das EPG nur von einem VDR eingetragen wird. Die Aufnahmeserver senden
 immer die aktuellen Timer zusammen mit ihrer Kanalliste an den Server. Auch Timer, die von den Clients erzeugt wurden.
@@ -92,7 +94,7 @@ Architektur:
 Das Plugin betreibt mehrere Threads:
 
 - ChannelWriterThread: sendet die Kanalliste an den Server (`/extepg/insertvdrchannel`) und wiederholt dies periodisch.
-- EpgReaderThread: ermittelt die aktuell laufenden und kommenden Event-IDs je Kanal und sendet sie an den Server (`/extepg/collectedepg`). Außerdem übernimmt er XMLTV-Updates vom Server in die Schedules von VDR.
+- EpgReaderThread: ermittelt die aktuell laufenden und kommenden Event-IDs je Kanal und sendet sie an den Server (`/extepg/collectedepg`). Außerdem übernimmt er XMLTV-Updates vom Server in die Schedules von VDR. Läuft mit `-e` oder `-x`.
 - TimerWriterThread: sendet die Timer-Liste an den Server und liest Timer-Updates von dort.
 - EPG-Worker (innerhalb von RestHandler): übernimmt EPG-Events aus dem Event-Callback von VDR, entfernt Duplikate und sendet sie gebündelt an `/extepg/insertvdrepg`.
 
@@ -109,7 +111,7 @@ Verarbeitung von EPG-Events:
 
 Lokale HTTP-Endpunkte des Plugins:
 
-- `GET /trigger?name=epgcache`: lädt den EPG-Cache neu vom Server (`/extepg/getepgcache`) und ersetzt die im Speicher gehaltene Kopie für die EPG-Überschreibungen.
+- `GET /trigger?name=epgcache`: lädt den EPG-Cache neu vom Server (`/extepg/getepgcache`) und ersetzt die im Speicher gehaltene Kopie für die EPG-Überschreibungen. Danach wird der Cache auch auf die Sendungen übertragen, die der VDR schon hat. So werden auch Sendungen ergänzt, deren EIT-Daten ankamen, bevor der Server sie kannte.
 - `POST /triggerpost?name=epgupdate`: nimmt ein XMLTV-Update als JSON entgegen (Listen aus `Epg_Data`) und wendet es auf die Schedules von VDR an. Ungültiges JSON erhält HTTP 400, unbekannte Namen erhalten HTTP 404.
 
 Vom Server genutzte Endpunkte:

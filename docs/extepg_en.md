@@ -7,7 +7,7 @@
 - `cPluginExtEpg` (`extepg.cpp`): Entry point. Processes the options and starts and stops the services.
 - `RestHandler` (`resthandler.cpp`, `resthandler.h`): Singleton with an HTTP client to the server, a local HTTP server and the EPG queue.
 - `ChannelWriterThread`, `TimerWriterThread`, `EpgReaderThread`: Background threads for channels, timers and EPG lists.
-- `ExtEpgHandler` (`extepghandler.cpp`): Forwards VDR EPG events to `RestHandler::HandleEvent`.
+- `ExtEpgHandler` (`extepghandler.cpp`): Forwards VDR EPG events to `RestHandler::HandleEvent` and enhances them from the EPG cache. After every reload, `ApplyEpgCache` also applies the cache to the events the VDR already has.
 - `allEpgData`: Global short EPG data, protected by `allEpgDataMutex`.
 
 ### Command-line options
@@ -20,6 +20,7 @@
 | `-m`, `--mac=<mac>` | Optional: MAC address for Wake-on-LAN by the server, e.g. `00:1a:2b:3c:4d:5e`. Default: the MAC of the network interface used to reach the server |
 | `-c`, `--channel` | Sends the channel list to the server. Without this option it is not sent and the thread is not started |
 | `-e`, `--epg` | Sends the VDR EPG to the server. Without this option it is not sent and the EPG threads are not started |
+| `-x`, `--xmltv` | Receives the events that exist only in XMLTV from the server (and their changed times) without sending the VDR EPG. Starts only the `EpgReaderThread` (sends event IDs, no EPG data). For clients without `--epg`; `--epg` includes it |
 | `-t`, `--timer` | Sends the timers of this VDR to the server. Without this option they are not sent and the timer thread is not started. Should always be set together with `--channel` |
 
 The timer list should always be sent to the server together with the channel list: if you set `--timer`, also set `--channel`.

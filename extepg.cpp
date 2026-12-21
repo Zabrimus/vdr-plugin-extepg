@@ -15,7 +15,7 @@
 #include "macaddress.h"
 #include "vdr/svdrp.h"
 
-static const char* VERSION = "0.5";
+static const char* VERSION = "0.6";
 static const char* DESCRIPTION = "Connects VDR with an external EPG server";
 
 cPluginExtEpg::cPluginExtEpg() {
@@ -43,7 +43,11 @@ const char* cPluginExtEpg::CommandLineHelp() {
            "                                     e.g. 00:1a:2b:3c:4d:5e. Default: the MAC of the network\n"
            "                                     interface used to reach the server\n"
            "  -c,       --channel                send the channel list to the server\n"
-           "  -e,       --epg                    send the VDR EPG to the server\n"
+           "  -e,       --epg                    send the VDR EPG to the server; also receives the\n"
+           "                                     XMLTV programmes like -x\n"
+           "  -x,       --xmltv                  receive programmes that exist only in XMLTV from the\n"
+           "                                     server (and their changed times), without sending\n"
+           "                                     the VDR EPG\n"
            "  -t,       --timer                  send the timers of this VDR to the server\n";
 }
 
@@ -56,11 +60,12 @@ bool cPluginExtEpg::ProcessArgs(int argc, char* argv[]) {
         {"mac", required_argument, nullptr, 'm'},
         {"channel", no_argument, nullptr, 'c'},
         {"epg", no_argument, nullptr, 'e'},
+        {"xmltv", no_argument, nullptr, 'x'},
         {"timer", no_argument, nullptr, 't'},
         {nullptr, no_argument, nullptr, 0}
     };
 
-    while ((c = getopt_long(argc, argv, "u:h:p:m:cet", l, &i)) != -1) {
+    while ((c = getopt_long(argc, argv, "u:h:p:m:cext", l, &i)) != -1) {
         switch (c) {
         case 'u':
             serverUrl = optarg;
@@ -83,6 +88,9 @@ bool cPluginExtEpg::ProcessArgs(int argc, char* argv[]) {
             break;
         case 'e':
             sendEpg = true;
+            break;
+        case 'x':
+            receiveXmltv = true;
             break;
         case 't':
             sendTimer = true;
@@ -118,16 +126,13 @@ bool cPluginExtEpg::Start() {
     // Start any background activities the plugin shall perform.
     RestHandler::getInstance().Init(serverUrl, host, port, sendEpg, VERSION, mac);
 
-    // fill at first the cache
-    {
-        const auto ca = RestHandler::getInstance().GetEpgCache();
-
-        allEpgDataMutex.lock();
-        if (!ca.empty()) {
-            allEpgData = ca;
-        }
-        allEpgDataMutex.unlock();
-
+    // Cache zuerst füllen. Das läuft über den Reload-Thread, damit allEpgData nur dort ersetzt wird; der erste Abruf
+    // überträgt den ganzen Cache auch auf die beim Start aus epg.data gelesenen Sendungen. Dauert er länger, läuft er im
+    // Hintergrund weiter.
+    if (const auto loaded = RestHandler::getInstance().ReloadEpgCache(std::chrono::seconds(30)); !loaded) {
+        isyslog("[extepg] EPG cache not yet loaded, continuing in background");
+    } else if (!*loaded) {
+        esyslog("[extepg] unable to load EPG cache, waiting for the next trigger from the server");
     }
 
     new ExtEpgHandler(sendEpg);
@@ -136,7 +141,9 @@ bool cPluginExtEpg::Start() {
         ChannelWriterThread::getInstance().Start();
     }
 
-    if (sendEpg) {
+    // Abgleich der Event-IDs mit dem Server (collectedepg/epgupdate). Er sendet nur IDs und Zeiten, das EPG selbst
+    // sendet der EPG-Worker, und der läuft nur mit -e.
+    if (sendEpg || receiveXmltv) {
         EpgReaderThread::getInstance().Start();
     }
 
@@ -157,7 +164,7 @@ void cPluginExtEpg::Stop() {
         ChannelWriterThread::getInstance().Stop();
     }
 
-    if (sendEpg) {
+    if (sendEpg || receiveXmltv) {
         EpgReaderThread::getInstance().Stop();
     }
 

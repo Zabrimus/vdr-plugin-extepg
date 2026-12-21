@@ -17,6 +17,7 @@ private:
     std::string mac; // --mac, leer = automatisch ermitteln
     bool sendChannels = false;
     bool sendEpg = false;
+    bool receiveXmltv = false; // -x: XMLTV-Sendungen vom Server übernehmen, ohne das eigene EPG zu senden
     bool sendTimer = false;
 
 public:

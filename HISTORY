@@ -1,7 +1,19 @@
 VDR Plugin 'extepg' Revision History
 ------------------------------------
 
-2026-12-xx: Version 0.5 (unreleased)
+2026-12-21: Version 0.6
+
+- After every EPG cache reload the cache is also applied to events the VDR already has. Before, an event was only
+  enhanced when the VDR processed its EIT data; if the server did not know the event yet at that moment (e.g. an
+  event that so far only existed in XMLTV), it stayed unenhanced until the broadcaster changed the EIT version.
+- collectedepg also sends start and duration of the XMLTV events created by the plugin (key xmltv_times). A newer
+  server sends such events again in epg_new_xmltv when their times changed; the plugin now applies the new times
+  instead of skipping existing events. Older servers ignore the key.
+- New option -x/--xmltv: starts only the XMLTV comparison (collectedepg/epgupdate) without sending the VDR EPG. Clients
+  without -e thereby also get the events that exist only in XMLTV, their changed times and the VDR events missing
+  locally (list 4).
+
+2026-12-20: Version 0.5
 
 - gcc 15: silence false positive warning in resthandler.cpp (glaze include)
 - Sends the MAC address with hello, so that the server can wake the VDR via Wake-on-LAN. Default: the MAC of the

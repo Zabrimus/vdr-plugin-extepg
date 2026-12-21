@@ -44,6 +44,7 @@ The plugin accepts the following command line options when it is loaded:
 - `-m, --mac <mac>`: MAC address the server uses to wake this VDR via Wake-on-LAN, e.g. `00:1a:2b:3c:4d:5e`. Optional: by default the plugin sends the MAC of the network interface it uses to reach the server
 - `-c, --channel`: send the channel list to the server; without this option the channel list is not sent and its thread is not started
 - `-e, --epg`: send the VDR EPG to the server; without this option the VDR EPG is not sent and its threads are not started
+- `-x, --xmltv`: receive the events that exist only in XMLTV from the server (and their changed times) without sending the VDR EPG. Starts only the EpgReaderThread, which sends the event IDs of this VDR, not the EPG data. Meant for clients without `-e`; `-e` already includes it
 - `-t, --timer`: send the timers of this VDR to the server; without this option the timers are not sent and the timer thread is not started. The timer list should always be sent to the server together with the channel list: if you set `-t, --timer`, also set `-c, --channel`
 
 Example VDR call:
@@ -75,7 +76,8 @@ What is sensible here?
 - Recording server:
     Only the parameters '-c/--channel' and '-t/--timer' (timers always together with the channel list).
 - Clients:
-    None of the three parameters '-c/--channel', '-t/--timer' and '-e/--epg'.
+    None of the three parameters '-c/--channel', '-t/--timer' and '-e/--epg'. Optionally '-x/--xmltv', so that the
+    clients also get the events that exist only in XMLTV and their time changes without a restart.
 
 This ensures that the EPG is only written by one VDR. The recording servers always send the current timers
 together with their channel list to the server, including timers created by the clients.
@@ -91,7 +93,7 @@ Architecture:
 The plugin runs several threads:
 
 - ChannelWriterThread: sends the channel list to the server (`/extepg/insertvdrchannel`) and repeats it periodically.
-- EpgReaderThread: collects the currently running and upcoming event IDs per channel and sends them to the server (`/extepg/collectedepg`). It also applies XMLTV updates received from the server to VDR's schedules.
+- EpgReaderThread: collects the currently running and upcoming event IDs per channel and sends them to the server (`/extepg/collectedepg`). It also applies XMLTV updates received from the server to VDR's schedules. Runs with `-e` or `-x`.
 - TimerWriterThread: sends the timer list to the server and reads timer updates from it.
 - EPG worker (inside RestHandler): takes EPG events from VDR's event callback, deduplicates them and sends them in batches to `/extepg/insertvdrepg`.
 
@@ -108,7 +110,7 @@ EPG event handling:
 
 Local HTTP endpoints of the plugin:
 
-- `GET /trigger?name=epgcache`: reloads the EPG cache from the server (`/extepg/getepgcache`) and replaces the in-memory copy used for EPG overrides.
+- `GET /trigger?name=epgcache`: reloads the EPG cache from the server (`/extepg/getepgcache`) and replaces the in-memory copy used for EPG overrides. Afterwards the cache is also applied to the events the VDR already has, so events whose EIT data arrived before the server knew them are enhanced as well.
 - `POST /triggerpost?name=epgupdate`: accepts an XMLTV update as JSON (`Epg_Data` lists) and applies it to VDR's schedules. Invalid JSON gets HTTP 400, unknown names get HTTP 404.
 
 Endpoints used on the server:

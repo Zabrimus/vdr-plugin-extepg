@@ -7,7 +7,7 @@
 - `cPluginExtEpg` (`extepg.cpp`): Einstiegspunkt. Verarbeitet die Optionen und startet bzw. stoppt die Dienste.
 - `RestHandler` (`resthandler.cpp`, `resthandler.h`): Singleton mit HTTP-Client zum Server, lokalem HTTP-Server und EPG-Warteschlange.
 - `ChannelWriterThread`, `TimerWriterThread`, `EpgReaderThread`: Hintergrund-Threads für Kanäle, Timer und EPG-Listen.
-- `ExtEpgHandler` (`extepghandler.cpp`): Reicht VDR-EPG-Events an `RestHandler::HandleEvent` weiter.
+- `ExtEpgHandler` (`extepghandler.cpp`): Reicht VDR-EPG-Events an `RestHandler::HandleEvent` weiter und ergänzt sie aus dem EPG-Cache. `ApplyEpgCache` überträgt den Cache nach jedem Neuladen auch auf die Sendungen, die der VDR schon hat.
 - `allEpgData`: globale EPG-Kurzdaten, geschützt durch `allEpgDataMutex`.
 
 ### Kommandozeilenoptionen
@@ -20,6 +20,7 @@
 | `-m`, `--mac=<mac>` | Optional: MAC-Adresse für Wake-on-LAN durch den Server, z. B. `00:1a:2b:3c:4d:5e`. Ohne Angabe die MAC der Netzwerkkarte, über die der Server erreicht wird |
 | `-c`, `--channel` | Sendet die Kanalliste an den Server. Ohne Option wird sie nicht gesendet und der Thread nicht gestartet |
 | `-e`, `--epg` | Sendet das VDR-EPG an den Server. Ohne Option wird es nicht gesendet und die EPG-Threads nicht gestartet |
+| `-x`, `--xmltv` | Übernimmt die Sendungen, die es nur in XMLTV gibt, vom Server (samt geänderter Zeiten), ohne das VDR-EPG zu senden. Startet nur den `EpgReaderThread` (sendet Event-IDs, keine EPG-Daten). Für Clients ohne `--epg`; `--epg` schließt es ein |
 | `-t`, `--timer` | Sendet die Timer dieses VDR an den Server. Ohne Option werden sie nicht gesendet und der Timer-Thread nicht gestartet. Sollte immer zusammen mit `--channel` gesetzt werden |
 
 Die Timer-Liste sollte immer zusammen mit der Kanalliste an den Server gesendet werden: Wer `--timer` setzt, sollte auch `--channel` setzen.
