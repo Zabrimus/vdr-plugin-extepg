@@ -1,6 +1,13 @@
 VDR Plugin 'extepg' Revision History
 ------------------------------------
 
+2026-12-23: Version 0.8.2
+
+- Switch timers right away: the server calls /trigger?name=switchtimers after a switch timer was created or deleted
+  in its GUI, and the plugin then fetches getswitchtimers at once instead of with the next fetch every 30 seconds. For
+  a running programme the question appears on the OSD immediately. Without -s the plugin answers 404. The 30 second
+  fetch stays as a fallback. The switch timer thread now wakes up at once on shutdown.
+
 2026-12-23: Version 0.8
 
 - New option -s/--switch: switch timers. The plugin fetches this VDR's pending switch timers from the server every 30

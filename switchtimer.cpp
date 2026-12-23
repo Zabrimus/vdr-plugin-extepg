@@ -43,12 +43,18 @@ void SwitchTimerThread::Start() {
 void SwitchTimerThread::Stop() {
     // Wartet der Thread gerade auf eine Antwort im OSD, endet er erst danach (höchstens rund 90 Sekunden)
     Cancel(-1);
+    wakeup.Signal();
     while (Active()) {
         cCondWait::SleepMs(10);
     }
 
     replayStatus.reset();
     dsyslog("extepg: destroy switch timer thread");
+}
+
+void SwitchTimerThread::FetchNow() {
+    fetchNow = true;
+    wakeup.Signal();
 }
 
 std::string SwitchTimerThread::Handle(const SwitchTimerData& timer) {
@@ -125,7 +131,7 @@ void SwitchTimerThread::Action() {
     while (Running()) {
         time_t now = time(nullptr);
 
-        if (now - lastFetch >= FetchIntervalSeconds) {
+        if (fetchNow.exchange(false) || now - lastFetch >= FetchIntervalSeconds) {
             lastFetch = now;
 
             for (auto it = unreported.begin(); it != unreported.end() && Running();) {
@@ -168,9 +174,9 @@ void SwitchTimerThread::Action() {
             }
         }
 
-        // jede Sekunde prüfen
-        for (int i = 0; i < 20 && Running(); i++) {
-            cCondWait::SleepMs(50);
+        // jede Sekunde prüfen; FetchNow und Stop wecken sofort
+        if (Running() && !fetchNow) {
+            wakeup.Wait(1000);
         }
     }
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -45,6 +46,9 @@ public:
     void Start();
     void Stop();
 
+    // holt die Liste sofort beim Server ab (Trigger des Servers nach Anlegen oder Löschen eines Umschalttimers)
+    void FetchNow();
+
     // so viele Sekunden vor Beginn fragt der VDR
     static constexpr int LeadSeconds = 60;
     // bis zum Ende der Sendung wird noch gefragt (laufende Sendung, VDR gerade erst gestartet, OSD war belegt),
@@ -67,4 +71,7 @@ private:
     std::set<int> handled;
     // Ergebnisse, die der Server noch nicht angenommen hat
     std::map<int, std::string> unreported;
+
+    std::atomic<bool> fetchNow{false};
+    cCondWait wakeup;
 };

@@ -7,6 +7,7 @@ Diese Dokumentation beschreibt die HTTP-Schnittstellen in beide Richtungen: Endp
 | Richtung | Methode | Pfad | Zweck |
 |---|---|---|---|
 | Eingehend | GET | `/trigger?name=epgcache` | EPG-Cache neu laden |
+| Eingehend | GET | `/trigger?name=switchtimers` | Umschalttimer sofort abrufen (`--switch`) |
 | Eingehend | POST | `/triggerpost?name=epgupdate` | XMLTV-Update als JSON anwenden |
 | Ausgehend | GET | `/extepg/hello` | Anmeldung beim Start |
 | Ausgehend | POST | `/extepg/insertvdrchannel` | Kanalliste senden |
@@ -27,13 +28,15 @@ Alle ausgehenden Aufrufe verwenden die Basis-URL aus `--serverUrl`. Der lokale S
 
 ##### GET `/trigger`
 
-Lädt den EPG-Cache vom Server neu und ersetzt die lokale Kopie. Der Abruf läuft in einem eigenen Thread. Der Aufruf wartet bis zu 4 Sekunden auf das Ergebnis. Dauert es länger, antwortet er mit 202 und das Neuladen läuft im Hintergrund weiter. Kommt ein Aufruf, während bereits ein Abruf läuft, folgt danach ein weiterer Abruf, damit keine Änderung des Servers verloren geht.
+Mit `name=epgcache`: lädt den EPG-Cache vom Server neu und ersetzt die lokale Kopie. Der Abruf läuft in einem eigenen Thread. Der Aufruf wartet bis zu 4 Sekunden auf das Ergebnis. Dauert es länger, antwortet er mit 202 und das Neuladen läuft im Hintergrund weiter. Kommt ein Aufruf, während bereits ein Abruf läuft, folgt danach ein weiterer Abruf, damit keine Änderung des Servers verloren geht.
 
 Parameter (Query):
 
-- `name` (Pflicht): `epgcache`
+- `name` (Pflicht): `epgcache` oder `switchtimers`
 
-Antworten:
+Mit `name=switchtimers` (nur mit `--switch`): der Umschalttimer-Thread holt `getswitchtimers` sofort ab statt beim nächsten Abruf alle 30 Sekunden. Der Server schickt das nach dem Anlegen oder Löschen eines Umschalttimers; bei einer laufenden Sendung fragt das Plugin damit gleich im OSD. Antwort sofort mit HTTP 200, ohne `--switch` HTTP 404.
+
+Antworten (`epgcache`):
 
 - HTTP 200: Cache neu geladen und ersetzt (liefert der Server einen leeren Cache, bleibt der bisherige erhalten)
 - HTTP 202: Neuladen läuft noch im Hintergrund
@@ -299,7 +302,7 @@ curl "http://server:8080/extepg/updatemargins?machineName=vdr1&marginStart=2&mar
 
 ##### GET `/extepg/getswitchtimers`
 
-Nur mit `--switch`: holt alle 30 Sekunden die wartenden Umschalttimer dieses VDR. Antwort: JSON-Array mit `id`, `channel_id`, `start_time`, `stop_time` (Unixzeit, wie die Sendung jetzt im EPG steht) und `title`. Ab 60 Sekunden vor `start_time` bis `stop_time` (mindestens bis 5 Minuten nach Beginn) fragt das Plugin im OSD, bei einer laufenden Sendung also sofort; jeder Umschalttimer wird nur einmal behandelt. Bei einem Fehler bleibt die bisherige Liste gültig.
+Nur mit `--switch`: holt alle 30 Sekunden die wartenden Umschalttimer dieses VDR, nach `/trigger?name=switchtimers` sofort. Antwort: JSON-Array mit `id`, `channel_id`, `start_time`, `stop_time` (Unixzeit, wie die Sendung jetzt im EPG steht) und `title`. Ab 60 Sekunden vor `start_time` bis `stop_time` (mindestens bis 5 Minuten nach Beginn) fragt das Plugin im OSD, bei einer laufenden Sendung also sofort; jeder Umschalttimer wird nur einmal behandelt. Bei einem Fehler bleibt die bisherige Liste gültig.
 
 Query: `vdr` (`Setup.SVDRPHostName`)
 

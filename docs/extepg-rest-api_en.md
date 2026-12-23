@@ -7,6 +7,7 @@ This documentation describes the HTTP interfaces in both directions: endpoints t
 | Direction | Method | Path | Purpose |
 |---|---|---|---|
 | Incoming | GET | `/trigger?name=epgcache` | Reload the EPG cache |
+| Incoming | GET | `/trigger?name=switchtimers` | Fetch switch timers right away (`--switch`) |
 | Incoming | POST | `/triggerpost?name=epgupdate` | Apply an XMLTV update as JSON |
 | Outgoing | GET | `/extepg/hello` | Registration at startup |
 | Outgoing | POST | `/extepg/insertvdrchannel` | Send the channel list |
@@ -27,13 +28,15 @@ All outgoing calls use the base URL from `--serverUrl`. The plugin's local serve
 
 ##### GET `/trigger`
 
-Reloads the EPG cache from the server and replaces the local copy. The fetch runs in its own thread. The call waits up to 4 seconds for the result. If it takes longer, it responds with 202 and the reload continues in the background. If a call arrives while a fetch is already running, another fetch follows so that no change on the server is lost.
+With `name=epgcache`: reloads the EPG cache from the server and replaces the local copy. The fetch runs in its own thread. The call waits up to 4 seconds for the result. If it takes longer, it responds with 202 and the reload continues in the background. If a call arrives while a fetch is already running, another fetch follows so that no change on the server is lost.
 
 Parameters (query):
 
-- `name` (required): `epgcache`
+- `name` (required): `epgcache` or `switchtimers`
 
-Responses:
+With `name=switchtimers` (only with `--switch`): the switch timer thread fetches `getswitchtimers` right away instead of with the next fetch every 30 seconds. The server sends this after a switch timer was created or deleted; for a running programme the plugin thus asks on the OSD at once. Answers HTTP 200 right away, without `--switch` HTTP 404.
+
+Responses (`epgcache`):
 
 - HTTP 200: cache reloaded and replaced (if the server returns an empty cache, the previous one is kept)
 - HTTP 202: reload is still running in the background
@@ -299,7 +302,7 @@ curl "http://server:8080/extepg/updatemargins?machineName=vdr1&marginStart=2&mar
 
 ##### GET `/extepg/getswitchtimers`
 
-Only with `--switch`: fetches this VDR's pending switch timers every 30 seconds. Response: JSON array with `id`, `channel_id`, `start_time`, `stop_time` (Unix time, as the programme is in the EPG now) and `title`. From 60 seconds before `start_time` until `stop_time` (at least until 5 minutes after the start) the plugin asks on the OSD, so right away for a running programme; each switch timer is handled only once. On an error the previous list stays valid.
+Only with `--switch`: fetches this VDR's pending switch timers every 30 seconds, right away after `/trigger?name=switchtimers`. Response: JSON array with `id`, `channel_id`, `start_time`, `stop_time` (Unix time, as the programme is in the EPG now) and `title`. From 60 seconds before `start_time` until `stop_time` (at least until 5 minutes after the start) the plugin asks on the OSD, so right away for a running programme; each switch timer is handled only once. On an error the previous list stays valid.
 
 Query: `vdr` (`Setup.SVDRPHostName`)
 

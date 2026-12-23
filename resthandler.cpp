@@ -16,6 +16,7 @@
 
 #include "epgreader.h"
 #include "extepghandler.h"
+#include "switchtimer.h"
 
 std::shared_mutex allEpgDataMutex;
 std::map<std::string, ShortEpgData> allEpgData;
@@ -166,6 +167,17 @@ void RestHandler::Init(const std::string& url, const std::string& host, const st
                        } else {
                            res.status(502).body("Unable to load EPG cache");
                        }
+                       return;
+                   }
+
+                   if (name == "switchtimers") {
+                       // nur mit --switch; der Thread holt die Liste dann sofort ab statt beim nächsten Intervall
+                       if (!getInstance().switchTimers) {
+                           res.status(404).body("Switch timers not enabled (option -s)");
+                           return;
+                       }
+                       SwitchTimerThread::getInstance().FetchNow();
+                       res.status(200);
                        return;
                    }
 

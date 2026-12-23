@@ -7,7 +7,7 @@
 - `cPluginExtEpg` (`extepg.cpp`): Einstiegspunkt. Verarbeitet die Optionen und startet bzw. stoppt die Dienste.
 - `RestHandler` (`resthandler.cpp`, `resthandler.h`): Singleton mit HTTP-Client zum Server, lokalem HTTP-Server und EPG-Warteschlange.
 - `ChannelWriterThread`, `TimerWriterThread`, `EpgReaderThread`: Hintergrund-Threads für Kanäle, Timer und EPG-Listen.
-- `SwitchTimerThread` (`switchtimer.cpp`): Umschalttimer (`--switch`). Holt die wartenden Umschalttimer alle 30 Sekunden vom Server, fragt 60 Sekunden vor Beginn, bei einer laufenden Sendung sofort, im OSD (`Skins.QueueMessage` mit Wartezeit) und schaltet bei OK mit `cDevice::PrimaryDevice()->SwitchChannel` um. Das Ergebnis meldet er an den Server.
+- `SwitchTimerThread` (`switchtimer.cpp`): Umschalttimer (`--switch`). Holt die wartenden Umschalttimer alle 30 Sekunden vom Server, nach `/trigger?name=switchtimers` sofort, fragt 60 Sekunden vor Beginn, bei einer laufenden Sendung sofort, im OSD (`Skins.QueueMessage` mit Wartezeit) und schaltet bei OK mit `cDevice::PrimaryDevice()->SwitchChannel` um. Das Ergebnis meldet er an den Server.
 - `ExtEpgHandler` (`extepghandler.cpp`): Reicht VDR-EPG-Events an `RestHandler::HandleEvent` weiter und ergänzt sie aus dem EPG-Cache. `ApplyEpgCache` überträgt den Cache nach jedem Neuladen auch auf die Sendungen, die der VDR schon hat.
 - `allEpgData`: globale EPG-Kurzdaten, geschützt durch `allEpgDataMutex`.
 
@@ -45,6 +45,7 @@ Diese Dokumentation beschreibt die HTTP-Schnittstellen in beide Richtungen: Endp
 | Richtung | Methode | Pfad | Zweck |
 |---|---|---|---|
 | Eingehend | GET | `/trigger?name=epgcache` | EPG-Cache neu laden |
+| Eingehend | GET | `/trigger?name=switchtimers` | Umschalttimer sofort abrufen (`--switch`) |
 | Eingehend | POST | `/triggerpost?name=epgupdate` | XMLTV-Update als JSON anwenden |
 | Ausgehend | GET | `/extepg/hello` | Anmeldung beim Start |
 | Ausgehend | POST | `/extepg/insertvdrchannel` | Kanalliste senden |
