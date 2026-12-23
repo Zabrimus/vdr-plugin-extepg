@@ -139,8 +139,9 @@ struct read_opts : glz::opts {
 };
 
 void RestHandler::Init(const std::string& url, const std::string& host, const std::string& port, bool sendEpg,
-                       const std::string& pluginVersion, const std::string& mac) {
+                       const std::string& pluginVersion, const std::string& mac, bool switchTimers) {
     this->url = url;
+    this->switchTimers = switchTimers;
     this->host = host;
     this->port = port;
     this->pluginVersion = pluginVersion;
@@ -691,6 +692,52 @@ std::string RestHandler::WakeOnLanState(const std::string& mac) {
     return state;
 }
 
+std::optional<std::vector<SwitchTimerData>> RestHandler::GetSwitchTimers(const char* vdr) {
+    auto cmdUrl = std::format("{}/extepg/getswitchtimers?vdr={}", url, Enc(vdr));
+    auto response = client.get(cmdUrl);
+
+    if (!response) {
+        LogNetworkError("/extepg/getswitchtimers");
+        return std::nullopt;
+    }
+
+    if (response->status_code >= 400) {
+        LogServerError("/extepg/getswitchtimers", response->status_code);
+        return std::nullopt;
+    }
+
+    std::vector<SwitchTimerData> data{};
+    if (response->response_body.empty()) {
+        return data;
+    }
+
+    if (auto ec = glz::read<read_opts{}>(data, response->response_body.c_str())) {
+        esyslog("[extepg] glaze error in GetSwitchTimers: %s\n",
+                glz::format_error(ec, response->response_body.c_str()).c_str());
+        return std::nullopt;
+    }
+
+    return data;
+}
+
+bool RestHandler::MarkSwitchTimer(const char* vdr, int id, const std::string& status) {
+    auto cmdUrl = std::format("{}/extepg/markswitchtimer?vdr={}&id={}&status={}", url, Enc(vdr), id, Enc(status));
+    auto response = client.get(cmdUrl);
+
+    if (!response) {
+        LogNetworkError("/extepg/markswitchtimer");
+        return false;
+    }
+
+    if (response->status_code >= 400) {
+        LogServerError("/extepg/markswitchtimer", response->status_code);
+        // 400: der Server kennt den Aufruf oder den Wert nicht, ein erneuter Versuch hilft nicht
+        return response->status_code == 400;
+    }
+
+    return true;
+}
+
 bool RestHandler::SendHello() {
     const glz::http_headers headers = {
         {"Content-Type", "text/plain"},
@@ -707,15 +754,16 @@ bool RestHandler::SendHello() {
     // get local timezone
     const auto localTimezone = GetLocalTimezoneName();
 
-    // version, mac, wol: ältere Server ignorieren die unbekannten Parameter. mac fehlt, wenn sie nicht ermittelt
-    // werden kann, wol, wenn sich der Wake-on-LAN-Zustand ihrer Karte nicht ermitteln lässt. wol wird bei jedem hello
-    // neu gelesen, weil er sich ändern kann (ethtool, Neustart des Treibers).
+    // version, mac, wol, switch: ältere Server ignorieren die unbekannten Parameter. mac fehlt, wenn sie nicht
+    // ermittelt werden kann, wol, wenn sich der Wake-on-LAN-Zustand ihrer Karte nicht ermitteln lässt. wol wird bei
+    // jedem hello neu gelesen, weil er sich ändern kann (ethtool, Neustart des Treibers). switch=1 nur mit Option -s.
     const auto mac = MacAddress();
     const auto wol = WakeOnLanState(mac);
-    auto cmdUrl = std::format("{}/extepg/hello?machineName={}&host={}&port={}&tz={}&version={}{}{}",
+    auto cmdUrl = std::format("{}/extepg/hello?machineName={}&host={}&port={}&tz={}&version={}{}{}{}",
                               url, Enc(Setup.SVDRPHostName), Enc(host), Enc(port), Enc(localTimezone),
                               Enc(pluginVersion), mac.empty() ? std::string() : "&mac=" + Enc(mac),
-                              wol.empty() ? std::string() : "&wol=" + Enc(wol));
+                              wol.empty() ? std::string() : "&wol=" + Enc(wol),
+                              switchTimers ? "&switch=1" : "");
 
     auto response = client.get(cmdUrl, headers);
 

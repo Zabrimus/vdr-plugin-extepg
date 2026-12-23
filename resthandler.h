@@ -26,6 +26,14 @@ struct write_opts : glz::opts {
     bool escape_control_characters = true;
 };
 
+// wartender Umschalttimer vom Server (getswitchtimers), start_time wie die Sendung jetzt im EPG steht
+struct SwitchTimerData {
+    int id{};
+    std::string channel_id;
+    int64_t start_time{};
+    std::string title;
+};
+
 typedef struct TimerUpdateData {
     std::string f1;
     std::string f2;
@@ -121,10 +129,12 @@ private:
     // eine Änderung wird einmal geloggt
     std::string lastWolState;
     std::string WakeOnLanState(const std::string& mac);
+    // Option -s: das Plugin führt Umschalttimer aus, wird mit hello gemeldet
+    bool switchTimers = false;
 
 public:
     void Init(const std::string& url, const std::string& host, const std::string& port, bool sendEpg,
-              const std::string& pluginVersion, const std::string& mac);
+              const std::string& pluginVersion, const std::string& mac, bool switchTimers);
     void Stop();
 
     // client
@@ -140,6 +150,10 @@ public:
     std::vector<TimerUpdateData> ReadTimerUpdates(char* str, char type);
     void FinishTimerUpdates(const std::string& vdr, const std::string& timerUpdate, const std::string& mod);
     void UpdateMargins(char* vdr, int margin_start, int margin_stop);
+
+    // Umschalttimer: wartende des VDR holen (nullopt bei einem Fehler) und das Ergebnis melden ("S", "D", "F")
+    std::optional<std::vector<SwitchTimerData>> GetSwitchTimers(const char* vdr);
+    bool MarkSwitchTimer(const char* vdr, int id, const std::string& status);
 
     bool SendHello();
 

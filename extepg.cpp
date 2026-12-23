@@ -12,10 +12,11 @@
 #include "extepg.h"
 #include "epgreader.h"
 #include "hellothread.h"
+#include "switchtimer.h"
 #include "macaddress.h"
 #include "vdr/svdrp.h"
 
-static const char* VERSION = "0.7";
+static const char* VERSION = "0.8";
 static const char* DESCRIPTION = "Connects VDR with an external EPG server";
 
 cPluginExtEpg::cPluginExtEpg() {
@@ -30,7 +31,7 @@ cPluginExtEpg::~cPluginExtEpg() {
 
 const char* cPluginExtEpg::Version() { return VERSION; }
 const char* cPluginExtEpg::Description() { return DESCRIPTION; }
-// kein Hauptmenue-Eintrag, das Plugin hat kein OSD
+// kein Hauptmenue-Eintrag: das Plugin zeigt im OSD nur die Fragen der Umschalttimer
 const char* cPluginExtEpg::MainMenuEntry() { return nullptr; }
 
 const char* cPluginExtEpg::CommandLineHelp() {
@@ -48,7 +49,9 @@ const char* cPluginExtEpg::CommandLineHelp() {
            "  -x,       --xmltv                  receive programmes that exist only in XMLTV from the\n"
            "                                     server (and their changed times), without sending\n"
            "                                     the VDR EPG\n"
-           "  -t,       --timer                  send the timers of this VDR to the server\n";
+           "  -t,       --timer                  send the timers of this VDR to the server\n"
+           "  -s,       --switch                 run switch timers: ask on the OSD 60 seconds before a\n"
+           "                                     programme starts whether to switch to its channel\n";
 }
 
 bool cPluginExtEpg::ProcessArgs(int argc, char* argv[]) {
@@ -62,10 +65,11 @@ bool cPluginExtEpg::ProcessArgs(int argc, char* argv[]) {
         {"epg", no_argument, nullptr, 'e'},
         {"xmltv", no_argument, nullptr, 'x'},
         {"timer", no_argument, nullptr, 't'},
+        {"switch", no_argument, nullptr, 's'},
         {nullptr, no_argument, nullptr, 0}
     };
 
-    while ((c = getopt_long(argc, argv, "u:h:p:m:cext", l, &i)) != -1) {
+    while ((c = getopt_long(argc, argv, "u:h:p:m:cexts", l, &i)) != -1) {
         switch (c) {
         case 'u':
             serverUrl = optarg;
@@ -94,6 +98,9 @@ bool cPluginExtEpg::ProcessArgs(int argc, char* argv[]) {
             break;
         case 't':
             sendTimer = true;
+            break;
+        case 's':
+            switchTimers = true;
             break;
         default:
             return false;
@@ -124,7 +131,7 @@ bool cPluginExtEpg::Initialize() {
 
 bool cPluginExtEpg::Start() {
     // Start any background activities the plugin shall perform.
-    RestHandler::getInstance().Init(serverUrl, host, port, sendEpg, VERSION, mac);
+    RestHandler::getInstance().Init(serverUrl, host, port, sendEpg, VERSION, mac, switchTimers);
 
     // Cache zuerst füllen. Das läuft über den Reload-Thread, damit allEpgData nur dort ersetzt wird; der erste Abruf
     // überträgt den ganzen Cache auch auf die beim Start aus epg.data gelesenen Sendungen. Dauert er länger, läuft er im
@@ -151,6 +158,10 @@ bool cPluginExtEpg::Start() {
         TimerWriterThread::getInstance().Start();
     }
 
+    if (switchTimers) {
+        SwitchTimerThread::getInstance().Start();
+    }
+
     if (!sendChannels && !sendTimer) {
         HelloThread::getInstance().Start();
     }
@@ -170,6 +181,10 @@ void cPluginExtEpg::Stop() {
 
     if (sendTimer) {
         TimerWriterThread::getInstance().Stop();
+    }
+
+    if (switchTimers) {
+        SwitchTimerThread::getInstance().Stop();
     }
 
     if (!sendChannels && !sendTimer) {

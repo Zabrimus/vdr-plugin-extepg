@@ -7,6 +7,7 @@
 - `cPluginExtEpg` (`extepg.cpp`): Entry point. Processes the options and starts and stops the services.
 - `RestHandler` (`resthandler.cpp`, `resthandler.h`): Singleton with an HTTP client to the server, a local HTTP server and the EPG queue.
 - `ChannelWriterThread`, `TimerWriterThread`, `EpgReaderThread`: Background threads for channels, timers and EPG lists.
+- `SwitchTimerThread` (`switchtimer.cpp`): Switch timers (`--switch`). Fetches the pending switch timers from the server every 30 seconds, asks on the OSD 60 seconds before the start (`Skins.QueueMessage` with a timeout) and switches with `cDevice::PrimaryDevice()->SwitchChannel` on OK. It reports the result to the server.
 - `ExtEpgHandler` (`extepghandler.cpp`): Forwards VDR EPG events to `RestHandler::HandleEvent` and enhances them from the EPG cache. After every reload, `ApplyEpgCache` also applies the cache to the events the VDR already has.
 - `allEpgData`: Global short EPG data, protected by `allEpgDataMutex`.
 
@@ -22,6 +23,7 @@
 | `-e`, `--epg` | Sends the VDR EPG to the server. Without this option it is not sent and the EPG threads are not started |
 | `-x`, `--xmltv` | Receives the events that exist only in XMLTV from the server (and their changed times) without sending the VDR EPG. Starts only the `EpgReaderThread` (sends event IDs, no EPG data). For clients without `--epg`; `--epg` includes it |
 | `-t`, `--timer` | Sends the timers of this VDR to the server. Without this option they are not sent and the timer thread is not started. Should always be set together with `--channel` |
+| `-s`, `--switch` | Runs switch timers: asks on the OSD 60 seconds before a programme starts whether to switch to its channel (OK switches, during a replay only a note). Sends `switch=1` with `hello` so that the server offers switch timers for this VDR |
 
 The timer list should always be sent to the server together with the channel list: if you set `--timer`, also set `--channel`.
 
@@ -54,6 +56,8 @@ This documentation describes the HTTP interfaces in both directions: endpoints t
 | Outgoing | GET | `/extepg/gettimerupdates` | Retrieve timer changes |
 | Outgoing | POST | `/extepg/marktimerupdate` | Mark a timer change as processed |
 | Outgoing | GET | `/extepg/updatemargins` | Retrieve the recording margin |
+| Outgoing | GET | `/extepg/getswitchtimers` | Fetch pending switch timers (`--switch`) |
+| Outgoing | GET | `/extepg/markswitchtimer` | Report the result of a switch timer (`--switch`) |
 
 All outgoing calls use the base URL from `--serverUrl`. The plugin's local server listens on `--localServerPort`.
 More information about the API can be found in extepg-rest-api_en.md.
@@ -76,3 +80,4 @@ All messages start with `[extepg]` and go to the syslog. The important ones are:
 - `Server Error: <code>: <endpoint>`: The server responded with status 400 or higher.
 - `EPG queue full, dropped N events so far`: The worker cannot keep up with the incoming events.
 - `EPG worker: queue size ..., sent ..., last send ..., avg send ...`: Throughput statistics, every 1000 events.
+- `switch timer <id>: ...`: Result of a switch timer (switched, not confirmed, replay running, channel not found, switching failed).

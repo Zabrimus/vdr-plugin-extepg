@@ -4,3 +4,5 @@
 *.so.*
 /.dependencies
 /analyze/
+po/*.mo
+po/*.pot

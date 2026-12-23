@@ -1,0 +1,27 @@
+# VDR plugin language source file.
+# This file is distributed under the same license as the vdr-extepg package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: vdr-extepg 0.8\n"
+"Report-Msgid-Bugs-To: <see README>\n"
+"POT-Creation-Date: 2026-12-23 10:16+0100\n"
+"PO-Revision-Date: 2026-12-23 10:16+0100\n"
+"Last-Translator: extepg\n"
+"Language-Team: German <vdr@linuxtv.org>\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#, c-format
+msgid "Switch timer: channel of '%s' not found"
+msgstr "Umschalttimer: Kanal für '%s' nicht gefunden"
+
+#, c-format
+msgid "%s starts at %s on %s"
+msgstr "%s beginnt um %s auf %s"
+
+#, c-format
+msgid "%s at %s on %s - OK to switch"
+msgstr "%s um %s auf %s - OK schaltet um"

@@ -18,6 +18,8 @@ Diese Dokumentation beschreibt die HTTP-Schnittstellen in beide Richtungen: Endp
 | Ausgehend | GET | `/extepg/gettimerupdates` | Timer-Änderungen abrufen |
 | Ausgehend | POST | `/extepg/marktimerupdate` | Timer-Änderung als verarbeitet markieren |
 | Ausgehend | GET | `/extepg/updatemargins` | Aufnahmerand abrufen |
+| Ausgehend | GET | `/extepg/getswitchtimers` | Wartende Umschalttimer abrufen (`--switch`) |
+| Ausgehend | GET | `/extepg/markswitchtimer` | Ergebnis eines Umschalttimers melden (`--switch`) |
 
 Alle ausgehenden Aufrufe verwenden die Basis-URL aus `--serverUrl`. Der lokale Server des Plugins hört auf `--localServerPort`.
 
@@ -136,7 +138,7 @@ Meldet den VDR beim Server an, danach alle 10 Minuten (Channel- bzw. Hello-Threa
 
 `tz` ist der IANA-Name der lokalen Zeitzone (z.B. `Europe/Berlin`), ermittelt aus `/etc/localtime`; Präfixe `posix/` und `right/` werden entfernt. Antwortet der Server mit 400, meldet das Plugin die gesendeten Werte im Log.
 
-Query: `machineName`, `host`, `port`, `tz`, `version` (Version des Plugins), `mac` (MAC-Adresse für Wake-on-LAN). Ältere Server ignorieren `version` und `mac`.
+Query: `machineName`, `host`, `port`, `tz`, `version` (Version des Plugins), `mac` (MAC-Adresse für Wake-on-LAN), `wol` (Wake-on-LAN an der Karte: `on`, `off`, `unsupported`), `switch` (`1` mit `--switch`, sonst fehlt er). Ältere Server ignorieren `version`, `mac`, `wol` und `switch`.
 
 `mac` ist der Wert von `--mac` oder, ohne diese Option, die MAC der Netzwerkkarte, über die der Server erreicht wird (Route zur Adresse aus `--serverUrl`). Sie wird beim ersten erfolgreichen Ermitteln ins Log geschrieben. Läuft der Server auf demselben Rechner (Loopback) oder lässt sich die Adresse noch nicht ermitteln (Netz beim Start noch nicht bereit), fehlt der Parameter; das Plugin versucht es beim nächsten `hello` erneut.
 
@@ -293,6 +295,26 @@ Query: `machineName`, `marginStart`, `marginEnd`
 
 ```bash
 curl "http://server:8080/extepg/updatemargins?machineName=vdr1&marginStart=2&marginEnd=10"
+```
+
+##### GET `/extepg/getswitchtimers`
+
+Nur mit `--switch`: holt alle 30 Sekunden die wartenden Umschalttimer dieses VDR. Antwort: JSON-Array mit `id`, `channel_id`, `start_time` (Unixzeit, wie die Sendung jetzt im EPG steht) und `title`. 60 Sekunden vor `start_time` (bis 5 Minuten danach) fragt das Plugin im OSD; jeder Umschalttimer wird nur einmal behandelt. Bei einem Fehler bleibt die bisherige Liste gültig.
+
+Query: `vdr` (`Setup.SVDRPHostName`)
+
+```bash
+curl "http://server:8080/extepg/getswitchtimers?vdr=vdr1"
+```
+
+##### GET `/extepg/markswitchtimer`
+
+Meldet das Ergebnis eines Umschalttimers: `S` umgeschaltet (oder der Kanal lief schon), `D` nicht umgeschaltet (nicht mit OK bestätigt, Wiedergabe lief), `F` nicht möglich (Kanal fehlt, Umschalten fehlgeschlagen). Schlägt die Meldung fehl, wiederholt das Plugin sie beim nächsten Abruf der Liste; bei HTTP 400 nicht.
+
+Query: `vdr`, `id`, `status`
+
+```bash
+curl "http://server:8080/extepg/markswitchtimer?vdr=vdr1&id=17&status=S"
 ```
 
 #### Fehlerverhalten

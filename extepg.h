@@ -19,6 +19,7 @@ private:
     bool sendEpg = false;
     bool receiveXmltv = false; // -x: XMLTV-Sendungen vom Server übernehmen, ohne das eigene EPG zu senden
     bool sendTimer = false;
+    bool switchTimers = false; // -s: Umschalttimer ausführen
 
 public:
     cPluginExtEpg();

@@ -7,6 +7,7 @@
 - `cPluginExtEpg` (`extepg.cpp`): Einstiegspunkt. Verarbeitet die Optionen und startet bzw. stoppt die Dienste.
 - `RestHandler` (`resthandler.cpp`, `resthandler.h`): Singleton mit HTTP-Client zum Server, lokalem HTTP-Server und EPG-Warteschlange.
 - `ChannelWriterThread`, `TimerWriterThread`, `EpgReaderThread`: Hintergrund-Threads für Kanäle, Timer und EPG-Listen.
+- `SwitchTimerThread` (`switchtimer.cpp`): Umschalttimer (`--switch`). Holt die wartenden Umschalttimer alle 30 Sekunden vom Server, fragt 60 Sekunden vor Beginn im OSD (`Skins.QueueMessage` mit Wartezeit) und schaltet bei OK mit `cDevice::PrimaryDevice()->SwitchChannel` um. Das Ergebnis meldet er an den Server.
 - `ExtEpgHandler` (`extepghandler.cpp`): Reicht VDR-EPG-Events an `RestHandler::HandleEvent` weiter und ergänzt sie aus dem EPG-Cache. `ApplyEpgCache` überträgt den Cache nach jedem Neuladen auch auf die Sendungen, die der VDR schon hat.
 - `allEpgData`: globale EPG-Kurzdaten, geschützt durch `allEpgDataMutex`.
 
@@ -22,6 +23,7 @@
 | `-e`, `--epg` | Sendet das VDR-EPG an den Server. Ohne Option wird es nicht gesendet und die EPG-Threads nicht gestartet |
 | `-x`, `--xmltv` | Übernimmt die Sendungen, die es nur in XMLTV gibt, vom Server (samt geänderter Zeiten), ohne das VDR-EPG zu senden. Startet nur den `EpgReaderThread` (sendet Event-IDs, keine EPG-Daten). Für Clients ohne `--epg`; `--epg` schließt es ein |
 | `-t`, `--timer` | Sendet die Timer dieses VDR an den Server. Ohne Option werden sie nicht gesendet und der Timer-Thread nicht gestartet. Sollte immer zusammen mit `--channel` gesetzt werden |
+| `-s`, `--switch` | Führt Umschalttimer aus: fragt 60 Sekunden vor Beginn einer Sendung im OSD, ob auf ihren Kanal umgeschaltet werden soll (OK schaltet um, während einer Wiedergabe nur ein Hinweis). Meldet mit `hello` `switch=1`, damit der Server Umschalttimer für diesen VDR anbietet |
 
 Die Timer-Liste sollte immer zusammen mit der Kanalliste an den Server gesendet werden: Wer `--timer` setzt, sollte auch `--channel` setzen.
 
@@ -54,6 +56,8 @@ Diese Dokumentation beschreibt die HTTP-Schnittstellen in beide Richtungen: Endp
 | Ausgehend | GET | `/extepg/gettimerupdates` | Timer-Änderungen abrufen |
 | Ausgehend | POST | `/extepg/marktimerupdate` | Timer-Änderung als verarbeitet markieren |
 | Ausgehend | GET | `/extepg/updatemargins` | Aufnahmerand abrufen |
+| Ausgehend | GET | `/extepg/getswitchtimers` | Wartende Umschalttimer abrufen (`--switch`) |
+| Ausgehend | GET | `/extepg/markswitchtimer` | Ergebnis eines Umschalttimers melden (`--switch`) |
 
 Alle ausgehenden Aufrufe verwenden die Basis-URL aus `--serverUrl`. Der lokale Server des Plugins hört auf `--localServerPort`.
 Weiter Informationen zur der API befindet sich in extepg-rest-api.md.
@@ -76,3 +80,4 @@ Alle Meldungen beginnen mit `[extepg]` und gehen an das Syslog. Wichtig sind:
 - `Server Error: <code>: <endpoint>`: Der Server antwortete mit Status 400 oder höher.
 - `EPG queue full, dropped N events so far`: Der Worker kommt mit dem Zulauf nicht mit.
 - `EPG worker: queue size ..., sent ..., last send ..., avg send ...`: Durchsatz-Statistik, alle 1000 Events.
+- `switch timer <id>: ...`: Ergebnis eines Umschalttimers (umgeschaltet, nicht bestätigt, Wiedergabe lief, Kanal nicht gefunden, Umschalten fehlgeschlagen).

@@ -46,6 +46,7 @@ Das Plugin akzeptiert beim Laden folgende Kommandozeilenoptionen:
 - `-e, --epg`: sendet das VDR-EPG an den Server; ohne diese Option wird das EPG nicht gesendet und die EPG-Threads werden nicht gestartet
 - `-x, --xmltv`: übernimmt die Sendungen, die es nur in XMLTV gibt, vom Server (samt geänderter Zeiten), ohne das VDR-EPG zu senden. Startet nur den EpgReaderThread, der die Event-IDs dieses VDR sendet, nicht die EPG-Daten. Gedacht für Clients ohne `-e`; `-e` schließt es bereits ein
 - `-t, --timer`: sendet die Timer dieses VDR an den Server; ohne diese Option werden die Timer nicht gesendet und der Timer-Thread nicht gestartet. Die Timer-Liste sollte immer zusammen mit der Kanalliste an den Server gesendet werden: wer `-t, --timer` setzt, sollte auch `-c, --channel` setzen
+- `-s, --switch`: führt Umschalttimer aus. Das Plugin holt die wartenden Umschalttimer dieses VDR vom Server (angelegt in der Programmübersicht des Servers) und fragt 60 Sekunden vor Beginn einer Sendung im OSD, ob es auf ihren Kanal umschalten soll; OK schaltet um. Nur sinnvoll auf einem VDR mit Fernseher
 
 Beispielaufruf von VDR:
 
@@ -123,7 +124,8 @@ Vom Server genutzte Endpunkte:
 - `GET /extepg/dropoutdated?channelid=&segmentstart=&segmentend=&tableid=&version=`: entfernt veraltete Segmente
 - `POST /extepg/timerupdate`, `GET /extepg/gettimerupdates?vdr=&type=`, `POST /extepg/marktimerupdate` (Header `X-VDR`, `X-MOD`): Timer-Synchronisation
 - `GET /extepg/updatemargins?machineName=&marginStart=&marginEnd=`: Aufnahmeränder
-- `GET /extepg/hello?machineName=&host=&port=&tz=&version=&mac=&wol=`: Anmeldung beim Start, `version` ist die Plugin-Version, die die GUI des Servers anzeigt, `mac` die MAC-Adresse für Wake-on-LAN, `wol` ob Wake-on-LAN an dieser Netzwerkkarte eingeschaltet ist (`on`, `off`, `unsupported`; fehlt, wenn es sich nicht ermitteln lässt). Gelesen wie mit `ethtool <if>`; läuft der VDR nicht als root, aus `/sys/class/net/<if>/device/power/wakeup`
+- `GET /extepg/hello?machineName=&host=&port=&tz=&version=&mac=&wol=&switch=`: Anmeldung beim Start, `switch=1` mit Option `-s`, `version` ist die Plugin-Version, die die GUI des Servers anzeigt, `mac` die MAC-Adresse für Wake-on-LAN, `wol` ob Wake-on-LAN an dieser Netzwerkkarte eingeschaltet ist (`on`, `off`, `unsupported`; fehlt, wenn es sich nicht ermitteln lässt). Gelesen wie mit `ethtool <if>`; läuft der VDR nicht als root, aus `/sys/class/net/<if>/device/power/wakeup`
+- `GET /extepg/getswitchtimers?vdr=`, `GET /extepg/markswitchtimer?vdr=&id=&status=`: Umschalttimer (Option `-s`); alle 30 Sekunden abgeholt, Ergebnis `S` umgeschaltet, `D` nicht umgeschaltet, `F` nicht möglich
 
 Weitere Dokumentation finden Sie im Verzeichnis docs.
 
@@ -135,6 +137,7 @@ Das Plugin protokolliert mit `esyslog` und `dsyslog` von VDR. Zeilen, die mit `[
 - `Server Error: <code>: <endpoint>`: der Server hat mit HTTP-Status 400 oder höher geantwortet
 - `EPG queue full, dropped N events so far`: der EPG-Worker kommt mit den eingehenden Events nicht hinterher
 - `EPG worker: queue size ..., sent ..., last send ..., avg send ...`: Durchsatzstatistik
+- `switch timer <id>: ...`: was ein Umschalttimer getan hat (umgeschaltet, nicht bestätigt, Kanal nicht gefunden, Umschalten fehlgeschlagen)
 
 Lizenz:
 Siehe die Datei COPYING.

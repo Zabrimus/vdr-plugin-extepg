@@ -1,6 +1,15 @@
 VDR Plugin 'extepg' Revision History
 ------------------------------------
 
+2026-12-23: Version 0.8
+
+- New option -s/--switch: switch timers. The plugin fetches this VDR's pending switch timers from the server every 30
+  seconds (getswitchtimers) and asks on the OSD 60 seconds before the programme starts whether to switch to its
+  channel; OK switches. During a replay it only shows a note. The result goes back to the server (markswitchtimer:
+  S switched or already on the channel, D not switched, F channel missing or switching failed). With -s, hello sends
+  switch=1 so that the server offers switch timers for this VDR. Older servers ignore the parameter.
+- German translation of the OSD messages (po/de_DE.po).
+
 2026-12-23: Version 0.7
 
 - Sends the Wake-on-LAN state of the network card with hello (parameter wol: on, off or unsupported; missing if it

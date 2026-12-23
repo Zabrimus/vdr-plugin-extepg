@@ -18,6 +18,8 @@ This documentation describes the HTTP interfaces in both directions: endpoints t
 | Outgoing | GET | `/extepg/gettimerupdates` | Retrieve timer changes |
 | Outgoing | POST | `/extepg/marktimerupdate` | Mark a timer change as processed |
 | Outgoing | GET | `/extepg/updatemargins` | Retrieve the recording margin |
+| Outgoing | GET | `/extepg/getswitchtimers` | Fetch pending switch timers (`--switch`) |
+| Outgoing | GET | `/extepg/markswitchtimer` | Report the result of a switch timer (`--switch`) |
 
 All outgoing calls use the base URL from `--serverUrl`. The plugin's local server listens on `--localServerPort`.
 
@@ -136,7 +138,7 @@ Registers the VDR with the server, then every 10 minutes (channel or hello threa
 
 `tz` is the IANA name of the local time zone (e.g. `Europe/Berlin`), determined from `/etc/localtime`; the prefixes `posix/` and `right/` are removed. If the server answers 400, the plugin logs the values it sent.
 
-Query: `machineName`, `host`, `port`, `tz`, `version` (plugin version), `mac` (MAC address for Wake-on-LAN). Older servers ignore `version` and `mac`.
+Query: `machineName`, `host`, `port`, `tz`, `version` (plugin version), `mac` (MAC address for Wake-on-LAN), `wol` (Wake-on-LAN on the card: `on`, `off`, `unsupported`), `switch` (`1` with `--switch`, otherwise missing). Older servers ignore `version`, `mac`, `wol` and `switch`.
 
 `mac` is the value of `--mac` or, without this option, the MAC of the network interface used to reach the server (route to the address from `--serverUrl`). It is logged once it was determined. If the server runs on the same machine (loopback) or the address cannot be determined yet (network not ready at start-up), the parameter is omitted; the plugin retries with the next `hello`.
 
@@ -293,6 +295,26 @@ Query: `machineName`, `marginStart`, `marginEnd`
 
 ```bash
 curl "http://server:8080/extepg/updatemargins?machineName=vdr1&marginStart=2&marginEnd=10"
+```
+
+##### GET `/extepg/getswitchtimers`
+
+Only with `--switch`: fetches this VDR's pending switch timers every 30 seconds. Response: JSON array with `id`, `channel_id`, `start_time` (Unix time, as the programme is in the EPG now) and `title`. 60 seconds before `start_time` (until 5 minutes after it) the plugin asks on the OSD; each switch timer is handled only once. On an error the previous list stays valid.
+
+Query: `vdr` (`Setup.SVDRPHostName`)
+
+```bash
+curl "http://server:8080/extepg/getswitchtimers?vdr=vdr1"
+```
+
+##### GET `/extepg/markswitchtimer`
+
+Reports the result of a switch timer: `S` switched (or the channel was already on), `D` not switched (not confirmed with OK, replay running), `F` not possible (channel missing, switching failed). If the report fails, the plugin repeats it at the next fetch of the list; not on HTTP 400.
+
+Query: `vdr`, `id`, `status`
+
+```bash
+curl "http://server:8080/extepg/markswitchtimer?vdr=vdr1&id=17&status=S"
 ```
 
 #### Error behavior
