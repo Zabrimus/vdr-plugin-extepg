@@ -299,7 +299,7 @@ curl "http://server:8080/extepg/updatemargins?machineName=vdr1&marginStart=2&mar
 
 ##### GET `/extepg/getswitchtimers`
 
-Only with `--switch`: fetches this VDR's pending switch timers every 30 seconds. Response: JSON array with `id`, `channel_id`, `start_time` (Unix time, as the programme is in the EPG now) and `title`. 60 seconds before `start_time` (until 5 minutes after it) the plugin asks on the OSD; each switch timer is handled only once. On an error the previous list stays valid.
+Only with `--switch`: fetches this VDR's pending switch timers every 30 seconds. Response: JSON array with `id`, `channel_id`, `start_time`, `stop_time` (Unix time, as the programme is in the EPG now) and `title`. From 60 seconds before `start_time` until `stop_time` (at least until 5 minutes after the start) the plugin asks on the OSD, so right away for a running programme; each switch timer is handled only once. On an error the previous list stays valid.
 
 Query: `vdr` (`Setup.SVDRPHostName`)
 

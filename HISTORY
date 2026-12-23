@@ -8,6 +8,10 @@ VDR Plugin 'extepg' Revision History
   channel; OK switches. During a replay it only shows a note. The result goes back to the server (markswitchtimer:
   S switched or already on the channel, D not switched, F channel missing or switching failed). With -s, hello sends
   switch=1 so that the server offers switch timers for this VDR. Older servers ignore the parameter.
+- Switch timers for running programmes: the plugin asks until the programme ends (stop_time from getswitchtimers, at
+  least until 5 minutes after the start), so right away for a programme that is already running or if the VDR is only
+  switched on during it ("... is running on ... - OK to switch"). Without stop_time (older servers) it asks until
+  5 minutes after the start as before.
 - German translation of the OSD messages (po/de_DE.po).
 
 2026-12-23: Version 0.7

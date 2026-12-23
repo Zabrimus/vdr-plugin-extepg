@@ -299,7 +299,7 @@ curl "http://server:8080/extepg/updatemargins?machineName=vdr1&marginStart=2&mar
 
 ##### GET `/extepg/getswitchtimers`
 
-Nur mit `--switch`: holt alle 30 Sekunden die wartenden Umschalttimer dieses VDR. Antwort: JSON-Array mit `id`, `channel_id`, `start_time` (Unixzeit, wie die Sendung jetzt im EPG steht) und `title`. 60 Sekunden vor `start_time` (bis 5 Minuten danach) fragt das Plugin im OSD; jeder Umschalttimer wird nur einmal behandelt. Bei einem Fehler bleibt die bisherige Liste gültig.
+Nur mit `--switch`: holt alle 30 Sekunden die wartenden Umschalttimer dieses VDR. Antwort: JSON-Array mit `id`, `channel_id`, `start_time`, `stop_time` (Unixzeit, wie die Sendung jetzt im EPG steht) und `title`. Ab 60 Sekunden vor `start_time` bis `stop_time` (mindestens bis 5 Minuten nach Beginn) fragt das Plugin im OSD, bei einer laufenden Sendung also sofort; jeder Umschalttimer wird nur einmal behandelt. Bei einem Fehler bleibt die bisherige Liste gültig.
 
 Query: `vdr` (`Setup.SVDRPHostName`)
 

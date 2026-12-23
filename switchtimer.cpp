@@ -76,22 +76,26 @@ std::string SwitchTimerThread::Handle(const SwitchTimerData& timer) {
     }
 
     const cString startTime = TimeString(static_cast<time_t>(timer.start_time));
+    const auto now = time(nullptr);
+    const bool running = timer.start_time <= now;
 
     if (replayStatus && replayStatus->Active()) {
         // während einer Wiedergabe nur Bescheid geben: Umschalten würde sie nicht beenden
-        Skins.QueueMessage(mtInfo, cString::sprintf(tr("%s starts at %s on %s"), title, *startTime,
-                                                    channelName.c_str()));
+        Skins.QueueMessage(mtInfo, running ? cString::sprintf(tr("%s is running on %s"), title, channelName.c_str())
+                                           : cString::sprintf(tr("%s starts at %s on %s"), title, *startTime,
+                                                              channelName.c_str()));
         isyslog("[extepg] switch timer %d: replay active, not switched", timer.id);
         return "D";
     }
 
     // die Frage bleibt bis zum Beginn stehen (mindestens 15 Sekunden); die Wartezeit lässt Luft, falls das OSD gerade
     // belegt ist und die Meldung später erscheint
-    const auto now = time(nullptr);
     const int seconds = static_cast<int>(std::clamp<int64_t>(timer.start_time - now, 15, LeadSeconds));
-    const int key = Skins.QueueMessage(mtInfo, cString::sprintf(tr("%s at %s on %s - OK to switch"), title,
-                                                                *startTime, channelName.c_str()),
-                                       seconds, seconds + 30);
+    const cString question = running ? cString::sprintf(tr("%s is running on %s - OK to switch"), title,
+                                                        channelName.c_str())
+                                     : cString::sprintf(tr("%s at %s on %s - OK to switch"), title, *startTime,
+                                                        channelName.c_str());
+    const int key = Skins.QueueMessage(mtInfo, question, seconds, seconds + 30);
     if (key < 0 || NORMALKEY(static_cast<eKeys>(key)) != kOk) {
         isyslog("[extepg] switch timer %d: not confirmed, not switched to %s", timer.id, channelName.c_str());
         return "D";
@@ -152,7 +156,8 @@ void SwitchTimerThread::Action() {
             }
 
             now = time(nullptr);
-            if (now < timer.start_time - LeadSeconds || now > timer.start_time + LateSeconds) {
+            if (now < timer.start_time - LeadSeconds
+                || now > std::max(timer.start_time + LateSeconds, timer.stop_time)) {
                 continue;
             }
 

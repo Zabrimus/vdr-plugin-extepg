@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vdr-extepg 0.8\n"
 "Report-Msgid-Bugs-To: <see README>\n"
-"POT-Creation-Date: 2026-12-23 10:16+0100\n"
+"POT-Creation-Date: 2026-12-23 22:48+0100\n"
 "PO-Revision-Date: 2026-12-23 10:16+0100\n"
 "Last-Translator: extepg\n"
 "Language-Team: German <vdr@linuxtv.org>\n"
@@ -19,8 +19,16 @@ msgid "Switch timer: channel of '%s' not found"
 msgstr "Umschalttimer: Kanal für '%s' nicht gefunden"
 
 #, c-format
+msgid "%s is running on %s"
+msgstr "%s läuft auf %s"
+
+#, c-format
 msgid "%s starts at %s on %s"
 msgstr "%s beginnt um %s auf %s"
+
+#, c-format
+msgid "%s is running on %s - OK to switch"
+msgstr "%s läuft auf %s - OK schaltet um"
 
 #, c-format
 msgid "%s at %s on %s - OK to switch"

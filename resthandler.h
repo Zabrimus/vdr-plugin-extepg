@@ -26,11 +26,13 @@ struct write_opts : glz::opts {
     bool escape_control_characters = true;
 };
 
-// wartender Umschalttimer vom Server (getswitchtimers), start_time wie die Sendung jetzt im EPG steht
+// wartender Umschalttimer vom Server (getswitchtimers), start_time/stop_time wie die Sendung jetzt im EPG steht
+// (stop_time 0 bei einem Server, der sie nicht liefert)
 struct SwitchTimerData {
     int id{};
     std::string channel_id;
     int64_t start_time{};
+    int64_t stop_time{};
     std::string title;
 };
 

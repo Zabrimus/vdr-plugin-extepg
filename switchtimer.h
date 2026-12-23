@@ -47,7 +47,8 @@ public:
 
     // so viele Sekunden vor Beginn fragt der VDR
     static constexpr int LeadSeconds = 60;
-    // bis so viele Sekunden nach Beginn wird noch gefragt (VDR gerade erst gestartet, OSD war belegt)
+    // bis zum Ende der Sendung wird noch gefragt (laufende Sendung, VDR gerade erst gestartet, OSD war belegt),
+    // mindestens aber bis so viele Sekunden nach Beginn
     static constexpr int LateSeconds = 300;
     // so oft wird die Liste beim Server abgeholt
     static constexpr int FetchIntervalSeconds = 30;
