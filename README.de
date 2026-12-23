@@ -123,7 +123,7 @@ Vom Server genutzte Endpunkte:
 - `GET /extepg/dropoutdated?channelid=&segmentstart=&segmentend=&tableid=&version=`: entfernt veraltete Segmente
 - `POST /extepg/timerupdate`, `GET /extepg/gettimerupdates?vdr=&type=`, `POST /extepg/marktimerupdate` (Header `X-VDR`, `X-MOD`): Timer-Synchronisation
 - `GET /extepg/updatemargins?machineName=&marginStart=&marginEnd=`: Aufnahmeränder
-- `GET /extepg/hello?machineName=&host=&port=&tz=&version=&mac=`: Anmeldung beim Start, `version` ist die Plugin-Version, die die GUI des Servers anzeigt, `mac` die MAC-Adresse für Wake-on-LAN
+- `GET /extepg/hello?machineName=&host=&port=&tz=&version=&mac=&wol=`: Anmeldung beim Start, `version` ist die Plugin-Version, die die GUI des Servers anzeigt, `mac` die MAC-Adresse für Wake-on-LAN, `wol` ob Wake-on-LAN an dieser Netzwerkkarte eingeschaltet ist (`on`, `off`, `unsupported`; fehlt, wenn es sich nicht ermitteln lässt). Gelesen wie mit `ethtool <if>`; läuft der VDR nicht als root, aus `/sys/class/net/<if>/device/power/wakeup`
 
 Weitere Dokumentation finden Sie im Verzeichnis docs.
 

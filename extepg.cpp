@@ -15,7 +15,7 @@
 #include "macaddress.h"
 #include "vdr/svdrp.h"
 
-static const char* VERSION = "0.6";
+static const char* VERSION = "0.7";
 static const char* DESCRIPTION = "Connects VDR with an external EPG server";
 
 cPluginExtEpg::cPluginExtEpg() {

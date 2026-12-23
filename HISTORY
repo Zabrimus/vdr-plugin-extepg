@@ -1,6 +1,13 @@
 VDR Plugin 'extepg' Revision History
 ------------------------------------
 
+2026-12-23: Version 0.7
+
+- Sends the Wake-on-LAN state of the network card with hello (parameter wol: on, off or unsupported; missing if it
+  cannot be determined, e.g. for virtual interfaces). Read like "ethtool <if>"; without root rights (needed for
+  ethtool) from /sys/class/net/<if>/device/power/wakeup. The server shows a hint in its VDR list if WOL is off or not
+  supported. Older servers ignore the parameter.
+
 2026-12-21: Version 0.6
 
 - After every EPG cache reload the cache is also applied to events the VDR already has. Before, an event was only

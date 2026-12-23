@@ -117,6 +117,10 @@ private:
     std::string detectedMac;
     std::mutex macMutex;
     std::string MacAddress();
+    // Wake-on-LAN-Zustand der Karte mit dieser MAC für hello ("on", "off", "unsupported", leer = unbekannt);
+    // eine Änderung wird einmal geloggt
+    std::string lastWolState;
+    std::string WakeOnLanState(const std::string& mac);
 
 public:
     void Init(const std::string& url, const std::string& host, const std::string& port, bool sendEpg,

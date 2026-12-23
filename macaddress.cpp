@@ -2,16 +2,23 @@
 
 #include <arpa/inet.h>
 #include <ifaddrs.h>
+#include <linux/ethtool.h>
 #include <linux/if_packet.h>
+#include <linux/sockios.h>
 #include <net/if.h>
 #include <netdb.h>
+#include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 #include <cctype>
+#include <cerrno>
 #include <cstring>
+#include <filesystem>
 #include <format>
+#include <fstream>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -91,6 +98,82 @@ bool SameAddress(const sockaddr* a, const sockaddr_storage& b) {
     return false;
 }
 
+std::string FormatMac(const unsigned char* a) {
+    return std::format("{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}", a[0], a[1], a[2], a[3], a[4], a[5]);
+}
+
+// Namen der Schnittstellen mit dieser MAC-Adresse (aa:bb:cc:dd:ee:ff). Mehrere z.B. bei einer Bridge, die die MAC
+// ihrer Netzwerkkarte übernimmt.
+std::vector<std::string> InterfacesWithMac(const std::string& mac) {
+    std::vector<std::string> names;
+    ifaddrs* list = nullptr;
+    if (getifaddrs(&list) != 0) {
+        return names;
+    }
+
+    for (const ifaddrs* ifa = list; ifa != nullptr; ifa = ifa->ifa_next) {
+        if (ifa->ifa_addr == nullptr || ifa->ifa_addr->sa_family != AF_PACKET) {
+            continue;
+        }
+        const auto* ll = reinterpret_cast<const sockaddr_ll*>(ifa->ifa_addr);
+        if (ll->sll_halen == 6 && FormatMac(ll->sll_addr) == mac) {
+            names.emplace_back(ifa->ifa_name);
+        }
+    }
+    freeifaddrs(list);
+    return names;
+}
+
+// Wake-on-LAN-Zustand einer Schnittstelle, siehe DetectWakeOnLan
+std::string WakeOnLanOf(const std::string& ifname) {
+    if (ifname.empty() || ifname.size() >= IFNAMSIZ) {
+        return {};
+    }
+    // nur echte Geräte; virtuelle Schnittstellen (Bridge, veth, ...) haben kein device und können nicht wecken
+    std::error_code ec;
+    if (!std::filesystem::exists("/sys/class/net/" + ifname + "/device", ec)) {
+        return {};
+    }
+
+    const int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        return {};
+    }
+
+    ethtool_wolinfo wol{};
+    wol.cmd = ETHTOOL_GWOL;
+    ifreq ifr{};
+    std::memcpy(ifr.ifr_name, ifname.c_str(), ifname.size());
+    ifr.ifr_data = reinterpret_cast<char*>(&wol);
+    const int rc = ioctl(fd, SIOCETHTOOL, &ifr);
+    const int err = errno;
+    close(fd);
+
+    if (rc != 0) {
+        // Treiber ohne Wake-on-LAN (z.B. viele virtuelle Karten) antworten mit EOPNOTSUPP
+        if (err == EOPNOTSUPP) {
+            return "unsupported";
+        }
+        // meist EPERM (keine Root-Rechte): Weckfähigkeit des Geräts aus sysfs. Die Datei gibt es nur bei Geräten,
+        // die wecken können; virtuelle Karten haben keine.
+        std::ifstream wakeup("/sys/class/net/" + ifname + "/device/power/wakeup");
+        std::string value;
+        if (wakeup >> value) {
+            if (value == "enabled") {
+                return "on";
+            }
+            if (value == "disabled") {
+                return "off";
+            }
+        }
+        return {};
+    }
+    if ((wol.wolopts & WAKE_MAGIC) != 0) {
+        return "on";
+    }
+    return (wol.supported & WAKE_MAGIC) != 0 ? "off" : "unsupported";
+}
+
 } // namespace
 
 std::string DetectMacAddress(const std::string& serverUrl) {
@@ -127,8 +210,7 @@ std::string DetectMacAddress(const std::string& serverUrl) {
             }
             const auto* ll = reinterpret_cast<const sockaddr_ll*>(ifa->ifa_addr);
             if (ll->sll_halen == 6) {
-                const unsigned char* a = ll->sll_addr;
-                mac = std::format("{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}", a[0], a[1], a[2], a[3], a[4], a[5]);
+                mac = FormatMac(ll->sll_addr);
             }
             break;
         }
@@ -136,6 +218,16 @@ std::string DetectMacAddress(const std::string& serverUrl) {
     freeifaddrs(list);
 
     return mac == "00:00:00:00:00:00" ? std::string() : mac;
+}
+
+std::string DetectWakeOnLan(const std::string& mac) {
+    // die erste Schnittstelle mit Ergebnis; eine Bridge hat keins, die Netzwerkkarte dahinter schon
+    for (const auto& ifname : mac.empty() ? std::vector<std::string>() : InterfacesWithMac(mac)) {
+        if (auto state = WakeOnLanOf(ifname); !state.empty()) {
+            return state;
+        }
+    }
+    return {};
 }
 
 std::string NormalizeMacAddress(const std::string& mac) {

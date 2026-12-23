@@ -122,7 +122,7 @@ Endpoints used on the server:
 - `GET /extepg/dropoutdated?channelid=&segmentstart=&segmentend=&tableid=&version=`: removes outdated segments
 - `POST /extepg/timerupdate`, `GET /extepg/gettimerupdates?vdr=&type=`, `POST /extepg/marktimerupdate` (headers `X-VDR`, `X-MOD`): timer synchronization
 - `GET /extepg/updatemargins?machineName=&marginStart=&marginEnd=`: recording margins
-- `GET /extepg/hello?machineName=&host=&port=&tz=&version=&mac=`: registration at start-up, `version` is the plugin version shown in the server GUI, `mac` the MAC address for Wake-on-LAN
+- `GET /extepg/hello?machineName=&host=&port=&tz=&version=&mac=&wol=`: registration at start-up, `version` is the plugin version shown in the server GUI, `mac` the MAC address for Wake-on-LAN, `wol` whether Wake-on-LAN is enabled on this network card (`on`, `off`, `unsupported`; missing if it cannot be determined). Read like `ethtool <if>`; if the VDR does not run as root, from `/sys/class/net/<if>/device/power/wakeup`
 
 See also additional documentation in directory docs.
 

@@ -674,6 +674,23 @@ std::string RestHandler::MacAddress() {
     return detectedMac;
 }
 
+std::string RestHandler::WakeOnLanState(const std::string& mac) {
+    const auto state = DetectWakeOnLan(mac);
+    std::lock_guard lock(macMutex);
+    if (state != lastWolState) {
+        if (state == "off") {
+            isyslog("[extepg] Wake-on-LAN is disabled on the network card with MAC %s (ethtool -s <if> wol g)",
+                    mac.c_str());
+        } else if (state == "unsupported") {
+            isyslog("[extepg] the network card with MAC %s does not support Wake-on-LAN by magic packet", mac.c_str());
+        } else if (state == "on") {
+            isyslog("[extepg] Wake-on-LAN is enabled on the network card with MAC %s", mac.c_str());
+        }
+        lastWolState = state;
+    }
+    return state;
+}
+
 bool RestHandler::SendHello() {
     const glz::http_headers headers = {
         {"Content-Type", "text/plain"},
@@ -690,11 +707,15 @@ bool RestHandler::SendHello() {
     // get local timezone
     const auto localTimezone = GetLocalTimezoneName();
 
-    // version, mac: ältere Server ignorieren die unbekannten Parameter. mac fehlt, wenn sie nicht ermittelt werden kann.
+    // version, mac, wol: ältere Server ignorieren die unbekannten Parameter. mac fehlt, wenn sie nicht ermittelt
+    // werden kann, wol, wenn sich der Wake-on-LAN-Zustand ihrer Karte nicht ermitteln lässt. wol wird bei jedem hello
+    // neu gelesen, weil er sich ändern kann (ethtool, Neustart des Treibers).
     const auto mac = MacAddress();
-    auto cmdUrl = std::format("{}/extepg/hello?machineName={}&host={}&port={}&tz={}&version={}{}",
+    const auto wol = WakeOnLanState(mac);
+    auto cmdUrl = std::format("{}/extepg/hello?machineName={}&host={}&port={}&tz={}&version={}{}{}",
                               url, Enc(Setup.SVDRPHostName), Enc(host), Enc(port), Enc(localTimezone),
-                              Enc(pluginVersion), mac.empty() ? std::string() : "&mac=" + Enc(mac));
+                              Enc(pluginVersion), mac.empty() ? std::string() : "&mac=" + Enc(mac),
+                              wol.empty() ? std::string() : "&wol=" + Enc(wol));
 
     auto response = client.get(cmdUrl, headers);
 
