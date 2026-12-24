@@ -1,6 +1,13 @@
 VDR Plugin 'extepg' Revision History
 ------------------------------------
 
+2026-12-24: Version 0.8.3
+
+- A switch timer created for a programme that is already running switches right away without asking on the OSD
+  (field immediate from getswitchtimers). A switch timer created before the start still asks, also if the VDR is only
+  switched on during the programme. During a replay only a note is shown as before. Older servers do not send the
+  field; the plugin then asks as before.
+
 2026-12-23: Version 0.8.2
 
 - Switch timers right away: the server calls /trigger?name=switchtimers after a switch timer was created or deleted

@@ -34,7 +34,7 @@ Parameter (Query):
 
 - `name` (Pflicht): `epgcache` oder `switchtimers`
 
-Mit `name=switchtimers` (nur mit `--switch`): der Umschalttimer-Thread holt `getswitchtimers` sofort ab statt beim nächsten Abruf alle 30 Sekunden. Der Server schickt das nach dem Anlegen oder Löschen eines Umschalttimers; bei einer laufenden Sendung fragt das Plugin damit gleich im OSD. Antwort sofort mit HTTP 200, ohne `--switch` HTTP 404.
+Mit `name=switchtimers` (nur mit `--switch`): der Umschalttimer-Thread holt `getswitchtimers` sofort ab statt beim nächsten Abruf alle 30 Sekunden. Der Server schickt das nach dem Anlegen oder Löschen eines Umschalttimers; bei einer laufenden Sendung schaltet bzw. fragt das Plugin damit gleich. Antwort sofort mit HTTP 200, ohne `--switch` HTTP 404.
 
 Antworten (`epgcache`):
 
@@ -302,7 +302,7 @@ curl "http://server:8080/extepg/updatemargins?machineName=vdr1&marginStart=2&mar
 
 ##### GET `/extepg/getswitchtimers`
 
-Nur mit `--switch`: holt alle 30 Sekunden die wartenden Umschalttimer dieses VDR, nach `/trigger?name=switchtimers` sofort. Antwort: JSON-Array mit `id`, `channel_id`, `start_time`, `stop_time` (Unixzeit, wie die Sendung jetzt im EPG steht) und `title`. Ab 60 Sekunden vor `start_time` bis `stop_time` (mindestens bis 5 Minuten nach Beginn) fragt das Plugin im OSD, bei einer laufenden Sendung also sofort; jeder Umschalttimer wird nur einmal behandelt. Bei einem Fehler bleibt die bisherige Liste gültig.
+Nur mit `--switch`: holt alle 30 Sekunden die wartenden Umschalttimer dieses VDR, nach `/trigger?name=switchtimers` sofort. Antwort: JSON-Array mit `id`, `channel_id`, `start_time`, `stop_time` (Unixzeit, wie die Sendung jetzt im EPG steht), `title` und `immediate` (für eine schon laufende Sendung angelegt). Ab 60 Sekunden vor `start_time` bis `stop_time` (mindestens bis 5 Minuten nach Beginn) fragt das Plugin im OSD, bei einer laufenden Sendung also sofort. Ist `immediate` gesetzt und läuft die Sendung, schaltet es ohne Frage um; jeder Umschalttimer wird nur einmal behandelt. Bei einem Fehler bleibt die bisherige Liste gültig.
 
 Query: `vdr` (`Setup.SVDRPHostName`)
 

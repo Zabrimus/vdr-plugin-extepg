@@ -7,7 +7,7 @@
 - `cPluginExtEpg` (`extepg.cpp`): Einstiegspunkt. Verarbeitet die Optionen und startet bzw. stoppt die Dienste.
 - `RestHandler` (`resthandler.cpp`, `resthandler.h`): Singleton mit HTTP-Client zum Server, lokalem HTTP-Server und EPG-Warteschlange.
 - `ChannelWriterThread`, `TimerWriterThread`, `EpgReaderThread`: Hintergrund-Threads für Kanäle, Timer und EPG-Listen.
-- `SwitchTimerThread` (`switchtimer.cpp`): Umschalttimer (`--switch`). Holt die wartenden Umschalttimer alle 30 Sekunden vom Server, nach `/trigger?name=switchtimers` sofort, fragt 60 Sekunden vor Beginn, bei einer laufenden Sendung sofort, im OSD (`Skins.QueueMessage` mit Wartezeit) und schaltet bei OK mit `cDevice::PrimaryDevice()->SwitchChannel` um. Das Ergebnis meldet er an den Server.
+- `SwitchTimerThread` (`switchtimer.cpp`): Umschalttimer (`--switch`). Holt die wartenden Umschalttimer alle 30 Sekunden vom Server, nach `/trigger?name=switchtimers` sofort, fragt 60 Sekunden vor Beginn, bei einer laufenden Sendung sofort, im OSD (`Skins.QueueMessage` mit Wartezeit) und schaltet bei OK mit `cDevice::PrimaryDevice()->SwitchChannel` um. Wurde der Umschalttimer für eine schon laufende Sendung angelegt (`immediate`), schaltet er ohne Frage um. Das Ergebnis meldet er an den Server.
 - `ExtEpgHandler` (`extepghandler.cpp`): Reicht VDR-EPG-Events an `RestHandler::HandleEvent` weiter und ergänzt sie aus dem EPG-Cache. `ApplyEpgCache` überträgt den Cache nach jedem Neuladen auch auf die Sendungen, die der VDR schon hat.
 - `allEpgData`: globale EPG-Kurzdaten, geschützt durch `allEpgDataMutex`.
 
@@ -23,7 +23,7 @@
 | `-e`, `--epg` | Sendet das VDR-EPG an den Server. Ohne Option wird es nicht gesendet und die EPG-Threads nicht gestartet |
 | `-x`, `--xmltv` | Übernimmt die Sendungen, die es nur in XMLTV gibt, vom Server (samt geänderter Zeiten), ohne das VDR-EPG zu senden. Startet nur den `EpgReaderThread` (sendet Event-IDs, keine EPG-Daten). Für Clients ohne `--epg`; `--epg` schließt es ein |
 | `-t`, `--timer` | Sendet die Timer dieses VDR an den Server. Ohne Option werden sie nicht gesendet und der Timer-Thread nicht gestartet. Sollte immer zusammen mit `--channel` gesetzt werden |
-| `-s`, `--switch` | Führt Umschalttimer aus: fragt 60 Sekunden vor Beginn einer Sendung (bei einer laufenden sofort) im OSD, ob auf ihren Kanal umgeschaltet werden soll (OK schaltet um, während einer Wiedergabe nur ein Hinweis). Meldet mit `hello` `switch=1`, damit der Server Umschalttimer für diesen VDR anbietet |
+| `-s`, `--switch` | Führt Umschalttimer aus: fragt 60 Sekunden vor Beginn einer Sendung (bei einer laufenden sofort) im OSD, ob auf ihren Kanal umgeschaltet werden soll (OK schaltet um, während einer Wiedergabe nur ein Hinweis; für eine schon laufende Sendung angelegt: ohne Frage). Meldet mit `hello` `switch=1`, damit der Server Umschalttimer für diesen VDR anbietet |
 
 Die Timer-Liste sollte immer zusammen mit der Kanalliste an den Server gesendet werden: Wer `--timer` setzt, sollte auch `--channel` setzen.
 

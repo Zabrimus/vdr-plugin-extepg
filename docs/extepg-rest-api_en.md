@@ -34,7 +34,7 @@ Parameters (query):
 
 - `name` (required): `epgcache` or `switchtimers`
 
-With `name=switchtimers` (only with `--switch`): the switch timer thread fetches `getswitchtimers` right away instead of with the next fetch every 30 seconds. The server sends this after a switch timer was created or deleted; for a running programme the plugin thus asks on the OSD at once. Answers HTTP 200 right away, without `--switch` HTTP 404.
+With `name=switchtimers` (only with `--switch`): the switch timer thread fetches `getswitchtimers` right away instead of with the next fetch every 30 seconds. The server sends this after a switch timer was created or deleted; for a running programme the plugin thus switches or asks at once. Answers HTTP 200 right away, without `--switch` HTTP 404.
 
 Responses (`epgcache`):
 
@@ -302,7 +302,7 @@ curl "http://server:8080/extepg/updatemargins?machineName=vdr1&marginStart=2&mar
 
 ##### GET `/extepg/getswitchtimers`
 
-Only with `--switch`: fetches this VDR's pending switch timers every 30 seconds, right away after `/trigger?name=switchtimers`. Response: JSON array with `id`, `channel_id`, `start_time`, `stop_time` (Unix time, as the programme is in the EPG now) and `title`. From 60 seconds before `start_time` until `stop_time` (at least until 5 minutes after the start) the plugin asks on the OSD, so right away for a running programme; each switch timer is handled only once. On an error the previous list stays valid.
+Only with `--switch`: fetches this VDR's pending switch timers every 30 seconds, right away after `/trigger?name=switchtimers`. Response: JSON array with `id`, `channel_id`, `start_time`, `stop_time` (Unix time, as the programme is in the EPG now), `title` and `immediate` (created for a programme that was already running). From 60 seconds before `start_time` until `stop_time` (at least until 5 minutes after the start) the plugin asks on the OSD, so right away for a running programme. If `immediate` is set and the programme is running, it switches without asking; each switch timer is handled only once. On an error the previous list stays valid.
 
 Query: `vdr` (`Setup.SVDRPHostName`)
 

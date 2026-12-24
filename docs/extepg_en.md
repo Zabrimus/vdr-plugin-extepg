@@ -7,7 +7,7 @@
 - `cPluginExtEpg` (`extepg.cpp`): Entry point. Processes the options and starts and stops the services.
 - `RestHandler` (`resthandler.cpp`, `resthandler.h`): Singleton with an HTTP client to the server, a local HTTP server and the EPG queue.
 - `ChannelWriterThread`, `TimerWriterThread`, `EpgReaderThread`: Background threads for channels, timers and EPG lists.
-- `SwitchTimerThread` (`switchtimer.cpp`): Switch timers (`--switch`). Fetches the pending switch timers from the server every 30 seconds, right away after `/trigger?name=switchtimers`, asks on the OSD 60 seconds before the start, right away for a running programme (`Skins.QueueMessage` with a timeout) and switches with `cDevice::PrimaryDevice()->SwitchChannel` on OK. It reports the result to the server.
+- `SwitchTimerThread` (`switchtimer.cpp`): Switch timers (`--switch`). Fetches the pending switch timers from the server every 30 seconds, right away after `/trigger?name=switchtimers`, asks on the OSD 60 seconds before the start, right away for a running programme (`Skins.QueueMessage` with a timeout) and switches with `cDevice::PrimaryDevice()->SwitchChannel` on OK. If the switch timer was created for a programme that was already running (`immediate`), it switches without asking. It reports the result to the server.
 - `ExtEpgHandler` (`extepghandler.cpp`): Forwards VDR EPG events to `RestHandler::HandleEvent` and enhances them from the EPG cache. After every reload, `ApplyEpgCache` also applies the cache to the events the VDR already has.
 - `allEpgData`: Global short EPG data, protected by `allEpgDataMutex`.
 
@@ -23,7 +23,7 @@
 | `-e`, `--epg` | Sends the VDR EPG to the server. Without this option it is not sent and the EPG threads are not started |
 | `-x`, `--xmltv` | Receives the events that exist only in XMLTV from the server (and their changed times) without sending the VDR EPG. Starts only the `EpgReaderThread` (sends event IDs, no EPG data). For clients without `--epg`; `--epg` includes it |
 | `-t`, `--timer` | Sends the timers of this VDR to the server. Without this option they are not sent and the timer thread is not started. Should always be set together with `--channel` |
-| `-s`, `--switch` | Runs switch timers: asks on the OSD 60 seconds before a programme starts (right away for a running one) whether to switch to its channel (OK switches, during a replay only a note). Sends `switch=1` with `hello` so that the server offers switch timers for this VDR |
+| `-s`, `--switch` | Runs switch timers: asks on the OSD 60 seconds before a programme starts (right away for a running one) whether to switch to its channel (OK switches, during a replay only a note; created for a programme that was already running: without asking). Sends `switch=1` with `hello` so that the server offers switch timers for this VDR |
 
 The timer list should always be sent to the server together with the channel list: if you set `--timer`, also set `--channel`.
 

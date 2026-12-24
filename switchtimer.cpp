@@ -94,17 +94,22 @@ std::string SwitchTimerThread::Handle(const SwitchTimerData& timer) {
         return "D";
     }
 
-    // die Frage bleibt bis zum Beginn stehen (mindestens 15 Sekunden); die Wartezeit lässt Luft, falls das OSD gerade
-    // belegt ist und die Meldung später erscheint
-    const int seconds = static_cast<int>(std::clamp<int64_t>(timer.start_time - now, 15, LeadSeconds));
-    const cString question = running ? cString::sprintf(tr("%s is running on %s - OK to switch"), title,
-                                                        channelName.c_str())
-                                     : cString::sprintf(tr("%s at %s on %s - OK to switch"), title, *startTime,
-                                                        channelName.c_str());
-    const int key = Skins.QueueMessage(mtInfo, question, seconds, seconds + 30);
-    if (key < 0 || NORMALKEY(static_cast<eKeys>(key)) != kOk) {
-        isyslog("[extepg] switch timer %d: not confirmed, not switched to %s", timer.id, channelName.c_str());
-        return "D";
+    if (running && timer.immediate) {
+        // für eine laufende Sendung angelegt: der Benutzer will gerade jetzt umschalten, daher ohne Frage
+        dsyslog("[extepg] switch timer %d: created for a running programme, switching without asking", timer.id);
+    } else {
+        // die Frage bleibt bis zum Beginn stehen (mindestens 15 Sekunden); die Wartezeit lässt Luft, falls das OSD
+        // gerade belegt ist und die Meldung später erscheint
+        const int seconds = static_cast<int>(std::clamp<int64_t>(timer.start_time - now, 15, LeadSeconds));
+        const cString question = running ? cString::sprintf(tr("%s is running on %s - OK to switch"), title,
+                                                            channelName.c_str())
+                                         : cString::sprintf(tr("%s at %s on %s - OK to switch"), title, *startTime,
+                                                            channelName.c_str());
+        const int key = Skins.QueueMessage(mtInfo, question, seconds, seconds + 30);
+        if (key < 0 || NORMALKEY(static_cast<eKeys>(key)) != kOk) {
+            isyslog("[extepg] switch timer %d: not confirmed, not switched to %s", timer.id, channelName.c_str());
+            return "D";
+        }
     }
 
     bool switched = false;

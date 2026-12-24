@@ -46,7 +46,7 @@ Das Plugin akzeptiert beim Laden folgende Kommandozeilenoptionen:
 - `-e, --epg`: sendet das VDR-EPG an den Server; ohne diese Option wird das EPG nicht gesendet und die EPG-Threads werden nicht gestartet
 - `-x, --xmltv`: übernimmt die Sendungen, die es nur in XMLTV gibt, vom Server (samt geänderter Zeiten), ohne das VDR-EPG zu senden. Startet nur den EpgReaderThread, der die Event-IDs dieses VDR sendet, nicht die EPG-Daten. Gedacht für Clients ohne `-e`; `-e` schließt es bereits ein
 - `-t, --timer`: sendet die Timer dieses VDR an den Server; ohne diese Option werden die Timer nicht gesendet und der Timer-Thread nicht gestartet. Die Timer-Liste sollte immer zusammen mit der Kanalliste an den Server gesendet werden: wer `-t, --timer` setzt, sollte auch `-c, --channel` setzen
- - `-s, --switch`: führt Umschalttimer aus. Das Plugin holt die wartenden Umschalttimer dieses VDR vom Server (angelegt in der Programmübersicht des Servers) und fragt 60 Sekunden vor Beginn einer Sendung (bei einer laufenden sofort) im OSD, ob es auf ihren Kanal umschalten soll; OK schaltet um. Nur sinnvoll auf einem VDR mit Fernseher
+ - `-s, --switch`: führt Umschalttimer aus. Das Plugin holt die wartenden Umschalttimer dieses VDR vom Server (angelegt in der Programmübersicht des Servers) und fragt 60 Sekunden vor Beginn einer Sendung (bei einer laufenden sofort) im OSD, ob es auf ihren Kanal umschalten soll; OK schaltet um. Ein Umschalttimer, der für eine schon laufende Sendung angelegt wurde, schaltet sofort um, ohne zu fragen. Nur sinnvoll auf einem VDR mit Fernseher
 
 Beispielaufruf von VDR:
 

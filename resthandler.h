@@ -27,13 +27,15 @@ struct write_opts : glz::opts {
 };
 
 // wartender Umschalttimer vom Server (getswitchtimers), start_time/stop_time wie die Sendung jetzt im EPG steht
-// (stop_time 0 bei einem Server, der sie nicht liefert)
+// (stop_time 0 bei einem Server, der sie nicht liefert); immediate: für eine laufende Sendung angelegt, ohne Frage
+// umschalten
 struct SwitchTimerData {
     int id{};
     std::string channel_id;
     int64_t start_time{};
     int64_t stop_time{};
     std::string title;
+    bool immediate{};
 };
 
 typedef struct TimerUpdateData {
